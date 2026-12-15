@@ -30,6 +30,10 @@ COMMANDS = {
     "list --json": lambda c, x: ("list", "--json"),
     "list --platform": lambda c, x: ("list", "--platform", "claude"),
     "list --source": lambda c, x: ("list", "--source", str(c)),
+    "find": lambda c, x: ("find", "good"),
+    "find --json": lambda c, x: ("find", "good", "--json"),
+    "find --platform": lambda c, x: ("find", "good", "--platform", "claude"),
+    "find --source": lambda c, x: ("find", "good", "--source", str(c)),
     "sources remove": lambda c, x: ("sources", "remove", str(c)),
 }
 

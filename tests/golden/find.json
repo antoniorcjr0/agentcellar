@@ -1,0 +1,20 @@
+{
+  "status": "MATCH",
+  "query": "unit tests",
+  "candidates": [
+    {
+      "name": "test-writer",
+      "platforms": [
+        "claude",
+        "codex"
+      ],
+      "description": "Writes unit tests.",
+      "source_paths": [
+        "<root>/claude/writer.md",
+        "<root>/codex/writer.toml"
+      ],
+      "rank": 1,
+      "score": 1.9602
+    }
+  ]
+}

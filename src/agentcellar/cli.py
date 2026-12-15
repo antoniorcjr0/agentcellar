@@ -8,20 +8,32 @@ from collections.abc import Sequence
 from typing import cast
 
 from agentcellar import __version__
+from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
 from agentcellar.listing import Listing, build_listing, summary_counts
-from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
+from agentcellar.models import PLATFORMS, Platform
 from agentcellar.sources import (
     SourceError,
     add_source,
     agentcellar_home,
+    load_agents,
     load_sources,
     normalize,
     remove_source,
-    scan_source,
 )
 
 DESCRIPTION_WIDTH = 60
 COLUMNS = ("PLATFORM", "NAME", "DESCRIPTION", "SOURCE", "NOTE")
+FIND_COLUMNS = ("RANK", "NAME", "PLATFORMS", "DESCRIPTION", "SOURCES")
+
+
+def limit_argument(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if not MIN_LIMIT <= value <= MAX_LIMIT:
+        raise argparse.ArgumentTypeError(f"must be a whole number from {MIN_LIMIT} to {MAX_LIMIT}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,6 +54,15 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--platform", choices=PLATFORMS)
     listing.add_argument("--source", metavar="PATH")
     listing.add_argument("--json", action="store_true", dest="as_json")
+
+    finder = commands.add_parser("find", help="find the agents that fit a task")
+    finder.add_argument("task")
+    finder.add_argument("--limit", type=limit_argument, default=DEFAULT_LIMIT, metavar="N")
+    finder.add_argument("--platform", choices=PLATFORMS)
+    finder.add_argument("--source", metavar="PATH")
+    finder.add_argument("--json", action="store_true", dest="as_json")
+
+    commands.add_parser("serve", help="run the read-only MCP server on stdio")
     return parser
 
 
@@ -94,6 +115,26 @@ def format_summary(listing: Listing) -> str:
     return ", ".join(f"{key}: {value}" for key, value in counts.items())
 
 
+def format_find_table(result: FindResult) -> str:
+    count = len(result.candidates)
+    if not count:
+        return "no agent matches"
+    verdict = "1 candidate" if count == 1 else f"{count} candidates"
+    rows = [FIND_COLUMNS] + [
+        (
+            str(c.rank),
+            printable(c.name),
+            ", ".join(c.platforms),
+            shorten(c.description),
+            printable(", ".join(c.source_paths)),
+        )
+        for c in result.candidates
+    ]
+    widths = [max(len(row[i]) for row in rows) for i in range(len(FIND_COLUMNS))]
+    lines = ("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)) for row in rows)
+    return verdict + "\n" + "\n".join(line.rstrip() for line in lines)
+
+
 def run_sources(args: argparse.Namespace) -> int:
     home = agentcellar_home()
     if args.action == "add":
@@ -112,26 +153,12 @@ def run_sources(args: argparse.Namespace) -> int:
 
 
 def run_list(args: argparse.Namespace) -> int:
-    sources = load_sources(agentcellar_home())
-    nothing_registered = not sources
-    if args.source is not None:
-        wanted = str(normalize(args.source))
-        sources = [s for s in sources if s.path == wanted]
-        if not sources:
-            raise SourceError(f"{wanted} is not a registered source")
-    if args.platform is not None:
-        sources = [s for s in sources if s.platform == args.platform]
-    agents: list[Agent] = []
-    skipped: list[Skipped] = []
-    for source in sources:
-        found, bad = scan_source(source)
-        agents += found
-        skipped += bad
-    listing = build_listing(agents, skipped)
+    loaded = load_agents(agentcellar_home(), args.platform, args.source)
+    listing = build_listing(loaded.agents, loaded.skipped)
     if args.as_json:
         sys.stdout.write(format_json(listing))
         return 0
-    if nothing_registered:
+    if loaded.nothing_registered:
         print("no sources registered")
     elif listing.rows:
         print(format_table(listing))
@@ -142,10 +169,46 @@ def run_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_find(args: argparse.Namespace) -> int:
+    loaded = load_agents(agentcellar_home(), args.platform, args.source)
+    if loaded.nothing_registered:
+        print(
+            "error: no sources registered. Register a folder of agent files with: "
+            "agentcellar sources add <path>",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        result = find(loaded.agents, args.task, args.limit)
+    except QueryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for item in loaded.skipped:
+        print(f"warning: {printable(item.path)}: {printable(item.reason)}", file=sys.stderr)
+    if args.as_json:
+        sys.stdout.write(json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n")
+    else:
+        print(format_find_table(result))
+    return 0
+
+
+def run_serve() -> int:
+    from agentcellar.mcp_server import serve  # imported here so `find` does not load the SDK
+
+    serve()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return run_sources(args) if args.command == "sources" else run_list(args)
+        if args.command == "sources":
+            return run_sources(args)
+        if args.command == "find":
+            return run_find(args)
+        if args.command == "serve":
+            return run_serve()
+        return run_list(args)
     except (SourceError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

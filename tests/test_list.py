@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from agentcellar import cli
+from agentcellar import sources
 from agentcellar.models import Skipped
 from conftest import claude_text, codex_text, make_folder, unsafe_claude_text
 
@@ -180,13 +180,13 @@ def test_control_characters_are_replaced_in_table_and_warnings(env, monkeypatch)
         {"a.md": claude_text(json.dumps(name), r'"one\rtwo\tthree\x7ffour"')},
     )
     env.run("sources", "add", str(folder))
-    real_scan = cli.scan_source
+    real_scan = sources.scan_source
 
     def scan_with_hostile_skip(source):
         agents, skipped = real_scan(source)
         return agents, [*skipped, Skipped("bad\npath\x1b[0m", "line one\nline two\x9b")]
 
-    monkeypatch.setattr(cli, "scan_source", scan_with_hostile_skip)
+    monkeypatch.setattr(sources, "scan_source", scan_with_hostile_skip)
     code, out, err = env.run("list")
     assert code == 0
     lines = out.splitlines()

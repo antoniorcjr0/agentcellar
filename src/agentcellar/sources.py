@@ -105,6 +105,33 @@ def remove_source(home: Path, path: str) -> None:
     _save(home, kept)
 
 
+@dataclass(frozen=True)
+class Loaded:
+    nothing_registered: bool  # true before the filters are applied
+    agents: list[Agent]
+    skipped: list[Skipped]
+
+
+def load_agents(home: Path, platform: Platform | None = None, source: str | None = None) -> Loaded:
+    """Read the agents of the registered sources, limited by platform or by one source path."""
+    sources = load_sources(home)
+    nothing_registered = not sources
+    if source is not None:
+        wanted = str(normalize(source))
+        sources = [s for s in sources if s.path == wanted]
+        if not sources:
+            raise SourceError(f"{wanted} is not a registered source")
+    if platform is not None:
+        sources = [s for s in sources if s.platform == platform]
+    agents: list[Agent] = []
+    skipped: list[Skipped] = []
+    for entry in sources:
+        found, bad = scan_source(entry)
+        agents += found
+        skipped += bad
+    return Loaded(nothing_registered, agents, skipped)
+
+
 def scan_source(source: Source) -> tuple[list[Agent], list[Skipped]]:
     """Read the top-level agent files of one source. Bad files become skip records."""
     suffix, reader = READERS[source.platform]

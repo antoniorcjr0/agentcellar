@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from agentcellar.cli import main
+from agentcellar.models import Agent, Platform
 
 
 @dataclass
@@ -74,3 +75,21 @@ def snapshot(root: Path) -> dict[str, str]:
         digest = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else "<dir>"
         result[p.relative_to(root).as_posix()] = digest
     return result
+
+
+def make_agent(
+    name: str,
+    description: str = "Does a job.",
+    instructions: str = "",
+    platform: Platform = "claude",
+    path: str | None = None,
+) -> Agent:
+    return Agent(
+        platform=platform,
+        name=name,
+        description=description,
+        instructions=instructions,
+        source_path=path or f"/agents/{platform}/{name}",
+        content_hash="0" * 64,
+        native={"name": name, "description": description},
+    )
