@@ -1,17 +1,16 @@
 import pytest
 
-from conftest import claude_text, codex_text, make_folder, snapshot
-
-UNSAFE = "---\nname: a\ndescription: b\nx: !!python/object/apply:os.getcwd []\n---\n"
+from conftest import claude_text, codex_text, make_folder, snapshot, unsafe_claude_text
 
 
 def make_sources(root):
+    # The marker is inside the source, so a payload that ran would change the snapshot.
     claude = make_folder(
         root / "claude",
         {
             "good.md": claude_text("good"),
             "broken.md": "no frontmatter",
-            "unsafe.md": UNSAFE,
+            "unsafe.md": unsafe_claude_text(root / "claude" / "marker"),
         },
     )
     codex = make_folder(

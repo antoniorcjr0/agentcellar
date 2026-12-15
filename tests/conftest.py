@@ -44,6 +44,14 @@ def claude_text(name: str, description: str = "Does a job.", body: str = "Instru
     return f"---\nname: {name}\ndescription: {description}\n---\n{body}"
 
 
+def unsafe_claude_text(marker: Path) -> str:
+    """Frontmatter whose payload creates `marker` under an unsafe YAML loader."""
+    return (
+        "---\nname: a\ndescription: b\n"
+        f'x: !!python/object/apply:os.mkdir ["{marker.as_posix()}"]\n---\n'
+    )
+
+
 def codex_text(name: str, description: str = "Does a job.") -> str:
     return (
         f'name = "{name}"\ndescription = "{description}"\n'

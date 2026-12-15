@@ -1,7 +1,9 @@
 import pytest
+import yaml
 
 from agentcellar.claude_reader import read_claude_agent
 from agentcellar.models import AgentParseError
+from conftest import unsafe_claude_text
 
 VALID = (
     "---\nname: reviewer\ndescription: Reviews code.\ntools: Read, Grep\n---\nYou review code.\n"
@@ -96,12 +98,18 @@ def test_invalid_yaml_is_reported():
     assert "invalid YAML" in reason("---\nname: [unclosed\n---\n")
 
 
-def test_unsafe_yaml_tag_is_rejected_and_not_executed(tmp_path):
-    marker = tmp_path / "marker"
-    text = (
-        "---\nname: a\ndescription: b\n"
-        f"evil: !!python/object/apply:pathlib.Path.touch [!!python/object/apply:pathlib.Path"
-        f" [{marker.as_posix()}]]\n---\n"
+def test_deeply_nested_yaml_is_reported():
+    assert "too deeply nested" in reason(
+        "---\nname: a\ndescription: b\nx: " + "[" * 5000 + "]" * 5000 + "\n---\n"
     )
-    assert "invalid YAML" in reason(text)
+
+
+def test_unsafe_yaml_tag_is_rejected_and_not_executed(tmp_path):
+    # The payload must be live, or the assertion below proves nothing.
+    live = tmp_path / "live-marker"
+    yaml.unsafe_load(unsafe_claude_text(live).split("---\n")[1])
+    assert live.exists()
+
+    marker = tmp_path / "marker"
+    assert "invalid YAML" in reason(unsafe_claude_text(marker))
     assert not marker.exists()
