@@ -32,7 +32,9 @@ def listing(folder: Path) -> list[str]:
     return rows
 
 
-def run_prompt(prompt: str, config: Path, env: dict[str, str], model: str, cap: float):
+def run_prompt(
+    prompt: str, config: Path, env: dict[str, str], model: str, cap: float, cwd: Path
+):
     command = [
         "claude", "-p", prompt,
         "--model", model,
@@ -44,7 +46,11 @@ def run_prompt(prompt: str, config: Path, env: dict[str, str], model: str, cap: 
         "--output-format", "stream-json",
         "--verbose",
     ]  # fmt: skip
-    done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=180)
+    # An empty cwd keeps this repository's CLAUDE.md and project subagents out of the run, so
+    # the measurement sees the server instructions alone.
+    done = subprocess.run(
+        command, env=env, cwd=cwd, capture_output=True, text=True, timeout=180
+    )
     tools: list[str] = []
     cost = 0.0
     for line in done.stdout.splitlines():
@@ -102,13 +108,15 @@ def main() -> int:
                 }
             )
         )
+        workdir = Path(tmp) / "work"
+        workdir.mkdir()
         print("expected\tobserved\tother_agentcellar_tools\tcost\tprompt")
         for item in prompts:
             if spent >= args.total_budget:
                 print("STOPPED: total budget reached; remaining prompts not run")
                 break
             tools, cost, code = run_prompt(
-                item["prompt"], config, env, args.model, args.per_prompt_budget
+                item["prompt"], config, env, args.model, args.per_prompt_budget, workdir
             )
             spent += cost
             called = TOOL in tools
