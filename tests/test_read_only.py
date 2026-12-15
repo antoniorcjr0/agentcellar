@@ -1,6 +1,10 @@
+import asyncio
+import json
+
 import pytest
 
 from conftest import claude_text, codex_text, make_folder, snapshot, unsafe_claude_text
+from test_mcp_server import open_session, payload, register
 
 
 def make_sources(root):
@@ -52,3 +56,24 @@ def test_commands_never_modify_registered_sources(env, name):
     code, _, _ = env.run(*COMMANDS[name](claude, codex))
     assert code == 0
     assert {d: snapshot(d) for d in (claude, codex)} == before
+
+
+def test_server_never_writes(env):
+    claude, codex = register(env)
+    before = {d: snapshot(d) for d in (claude, codex, env.cellar)}
+
+    async def run():
+        async with open_session(env.cellar) as (session, _):
+            for tool, arguments in [
+                ("find_agent", {"task": "pull requests"}),
+                ("find_agent", {"task": ""}),
+                ("get_agent", {"name": "code-reviewer"}),
+                ("get_agent", {"name": "missing"}),
+                ("get_agent", {"name": "both"}),
+                ("list_agents", {}),
+                ("list_agents", {"platform": "gemini"}),
+            ]:
+                json.dumps(payload(await session.call_tool(tool, arguments)))
+
+    asyncio.run(run())
+    assert {d: snapshot(d) for d in (claude, codex, env.cellar)} == before
