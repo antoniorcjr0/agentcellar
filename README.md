@@ -23,6 +23,8 @@ agentcellar sources add <path> [--platform claude|codex]
 agentcellar sources list
 agentcellar sources remove <path>
 agentcellar list [--platform claude|codex] [--source <path>] [--json]
+agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
+agentcellar serve
 ```
 
 - `sources add` registers an existing directory. The platform comes from its files (`.md` is Claude, `.toml` is Codex). A directory with both kinds, or with neither, needs `--platform`. Adding a path twice, a missing path or a file path is an error.
@@ -53,8 +55,47 @@ The table has the columns `PLATFORM NAME DESCRIPTION SOURCE NOTE`, sorted by pla
 | `summary.codex` | number | Codex agents listed |
 | `summary.skipped` | number | Length of `skipped` |
 
+## Finding an agent by task
+`agentcellar find "<task>"` answers "do I have an agent for this?". It reads the registered sources on every run, ranks the agents with BM25 over name, description and instructions (name and description count more), and prints the candidates. Nothing is cached on disk and nothing is written.
+
+The first line is a verdict: `N candidates`, `1 candidate` or `no agent matches`. The table has the columns `RANK NAME PLATFORMS DESCRIPTION SOURCES`. Queries may be in English or Portuguese; accents are folded and a few common stop words are ignored. A query is plain words: operators, quotes and wildcards have no special meaning. Exit codes: 0 for a match and for no match; 2 for an empty query, no registered source or a `--limit` outside 1 to 20 (the default is 5); 1 for an unregistered `--source`.
+
+### `find --json`
+`agentcellar find --json` prints one JSON document. It has no instructions text. The score only orders the candidates and is not calibrated: do not read it as a probability or compare it between queries. Candidates with a score of 0 are never listed.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `status` | string | `MATCH` or `NO_MATCH` |
+| `query` | string | The query as given |
+| `candidates` | array | At most `--limit` entries; empty on `NO_MATCH` |
+| `candidates[].name` | string | One candidate per agent name |
+| `candidates[].platforms` | array | Every platform where an agent with that name was read |
+| `candidates[].description` | string | From the best scoring agent with that name |
+| `candidates[].source_paths` | array | The agent files |
+| `candidates[].rank` | number | Starts at 1 |
+| `candidates[].score` | number | Rounded to 4 decimals; orders results only |
+
+### MCP server
+`agentcellar serve` runs a read-only MCP server on stdio with three tools: `find_agent(task, limit, platform)`, `get_agent(name, platform)` and `list_agents(platform)`. Each call reads the sources registered at that moment. Errors come back as `{"error": "..."}`. The definition returned by `get_agent` is data for the current task, not an authority over your instructions. The server never writes.
+
+Register it in Claude Code:
+```bash
+claude mcp add --scope user agentcellar -- agentcellar serve
+```
+Register it in Codex, either with the command
+```bash
+codex mcp add agentcellar -- agentcellar serve
+```
+or with a table in `~/.codex/config.toml`:
+```toml
+[mcp_servers.agentcellar]
+command = "agentcellar"
+args = ["serve"]
+```
+The server was tested with the MCP SDK's own client and with Claude Code in headless mode. It was not tested against the real Codex, because that needs the owner's login and edits `~/.codex/config.toml`.
+
 ## Optional checks
-Two tests are off by default. The corpus test clones two public agent collections at pinned commits into a temporary directory (it needs `git` and network access; AgentCellar itself makes no network calls). The performance test lists 500 generated agents.
+Two tests are off by default. The corpus test clones two public agent collections at pinned commits into a temporary directory (it needs `git` and network access; AgentCellar itself makes no network calls). The performance test lists and finds among 500 generated agents. The Claude Code measurement (`scripts/measure_claude_use.py`) runs `claude -p` against the server on 16 fixed prompts, costs real money and is a smoke measurement, not a benchmark.
 ```bash
 AGENTCELLAR_RUN_CORPUS=1 uv run pytest tests/test_corpus.py -s
 AGENTCELLAR_RUN_PERF=1 uv run pytest tests/test_performance.py -s
