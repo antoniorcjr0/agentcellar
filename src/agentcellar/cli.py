@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+import unicodedata
 from collections.abc import Sequence
 from typing import cast
 
@@ -44,8 +45,13 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def printable(text: str) -> str:
+    """Agent text is untrusted: a control character must not add a line or drive the terminal."""
+    return "".join(" " if unicodedata.category(c) == "Cc" else c for c in text)
+
+
 def shorten(description: str) -> str:
-    text = " ".join(description.split())
+    text = printable(description)
     return text if len(text) <= DESCRIPTION_WIDTH else text[: DESCRIPTION_WIDTH - 3] + "..."
 
 
@@ -53,9 +59,9 @@ def format_table(listing: Listing) -> str:
     rows = [COLUMNS] + [
         (
             r.agent.platform,
-            r.agent.name,
+            printable(r.agent.name),
             shorten(r.agent.description),
-            r.agent.source_path,
+            printable(r.agent.source_path),
             "duplicate name" if r.duplicate_name else "",
         )
         for r in listing.rows
@@ -127,13 +133,12 @@ def run_list(args: argparse.Namespace) -> int:
         return 0
     if nothing_registered:
         print("no sources registered")
-        return 0
-    if listing.rows:
+    elif listing.rows:
         print(format_table(listing))
         print()
     print(format_summary(listing))
     for item in listing.skipped:
-        print(f"warning: {item.path}: {item.reason}")
+        print(f"warning: {printable(item.path)}: {printable(item.reason)}")
     return 0
 
 

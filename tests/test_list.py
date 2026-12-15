@@ -1,9 +1,12 @@
 import json
+import unicodedata
 from pathlib import Path
 
 import pytest
 
-from conftest import claude_text, codex_text, make_folder
+from agentcellar import cli
+from agentcellar.models import Skipped
+from conftest import claude_text, codex_text, make_folder, unsafe_claude_text
 
 GOLDEN = Path(__file__).parent / "golden" / "list.json"
 LONG_TEXT = ("word " * 30).strip() + "\nsecond line"
@@ -132,6 +135,69 @@ def test_broken_file_is_skipped_with_warning_after_table(env, file, reason):
     assert err == ""
 
 
+NESTED = "[" * 5000 + "]" * 5000
+
+
+@pytest.mark.parametrize(
+    ("file", "content"),
+    [
+        ("deep.toml", "x = " + NESTED),
+        ("deep.md", "---\nname: a\ndescription: b\nx: " + NESTED + "\n---\n"),
+        ("bad.md", b"---\nname: \xff\n---\n"),
+        ("bad.toml", b'name = "\xff"'),
+    ],
+)
+def test_content_failures_never_stop_list(env, file, content):
+    suffix = Path(file).suffix
+    good = claude_text("good") if suffix == ".md" else codex_text("good")
+    folder = make_folder(env.root / "src", {"good" + suffix: good, file: content})
+    env.run("sources", "add", str(folder))
+    code, out, err = env.run("list")
+    assert code == 0
+    assert err == ""
+    assert " good " in out
+    assert f"warning: {folder / file}: " in out
+    assert "skipped: 1" in out
+
+
+def test_unsafe_yaml_tag_file_is_skipped(env):
+    marker = env.root / "src" / "marker"
+    folder = make_folder(
+        env.root / "src", {"good.md": claude_text("good"), "evil.md": unsafe_claude_text(marker)}
+    )
+    env.run("sources", "add", str(folder))
+    code, out, err = env.run("list")
+    assert code == 0
+    assert f"warning: {folder / 'evil.md'}: " in out
+    assert "skipped: 1" in out
+    assert not marker.exists()
+
+
+def test_control_characters_are_replaced_in_table_and_warnings(env, monkeypatch):
+    name = "evil\nname\x1b[31mRED"
+    folder = make_folder(
+        env.root / "src",
+        {"a.md": claude_text(json.dumps(name), r'"one\rtwo\tthree\x7ffour"')},
+    )
+    env.run("sources", "add", str(folder))
+    real_scan = cli.scan_source
+
+    def scan_with_hostile_skip(source):
+        agents, skipped = real_scan(source)
+        return agents, [*skipped, Skipped("bad\npath\x1b[0m", "line one\nline two\x9b")]
+
+    monkeypatch.setattr(cli, "scan_source", scan_with_hostile_skip)
+    code, out, err = env.run("list")
+    assert code == 0
+    lines = out.splitlines()
+    assert sum("evil" in line for line in lines) == 1
+    assert not [c for c in out.replace("\n", "") if unicodedata.category(c) == "Cc"]
+    warnings = [line for line in lines if line.startswith("warning:")]
+    assert warnings == ["warning: bad path [0m: line one line two "]
+    data = json.loads(env.run("list", "--json")[1])
+    assert data["agents"][0]["name"] == name
+
+
 def test_missing_source_folder_is_a_warning(env):
     folder = make_folder(env.root / "gone", {"a.md": claude_text("a")})
     env.run("sources", "add", str(folder))
@@ -155,7 +221,7 @@ def test_duplicate_names_are_listed_and_flagged(env):
 def test_no_sources_registered(env):
     code, out, err = env.run("list")
     assert code == 0
-    assert out.strip() == "no sources registered"
+    assert out == "no sources registered\nclaude: 0, codex: 0, skipped: 0\n"
     assert json.loads(env.run("list", "--json")[1])["agents"] == []
 
 
