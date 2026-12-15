@@ -98,9 +98,9 @@ def test_no_product_documents_in_repository():
 
 # -- architecture layering ------------------------------------------------------------------
 
-CORE: list[str] = []
-# Modules that are not core: the package root and the front ends. Add backends here when they exist.
-EDGES = {"__init__.py", "cli.py"}
+CORE: list[str] = ["models.py", "claude_reader.py", "codex_reader.py", "listing.py"]
+# Modules that are not core: the package root, backends and front ends.
+EDGES = {"__init__.py", "cli.py", "sources.py"}
 FORBIDDEN_IN_CORE = ("sqlite3", "mcp", "agentcellar.cli")
 
 
@@ -171,7 +171,7 @@ def test_required_project_files_exist(path):
 
 # -- dependencies and scope -----------------------------------------------------------------
 
-APPROVED_DEPENDENCIES: set[str] = set()
+APPROVED_DEPENDENCIES: set[str] = {"pyyaml>=6,<7"}
 
 
 def test_runtime_dependencies_are_the_approved_ones():
