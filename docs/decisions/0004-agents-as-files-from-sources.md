@@ -1,0 +1,21 @@
+# 0004 — Agents are Markdown files read from sources
+
+- **Status:** accepted (2026-12-14). Replaces the storage part of [0002](0002-storage-and-install.md). Write rule amended by [0007](0007-writing-into-other-tools-folders.md) (Proposed).
+- **Context:** users already keep agents in several places (`~/.claude/agents`, project `.claude/agents`, other tools' folders). A new database would be one more silo to keep in sync. The owner asked for the simplest thing: a plain folder, no database, and no forced migration.
+- **Decision:**
+  - An agent is one Markdown file with YAML frontmatter, the same shape Claude Code uses for its own agents (`name`, `description`, plus optional AgentCellar fields). Skills are Markdown files too.
+  - AgentCellar reads agents **where they are**. A *source* is a folder the user registered (`agentcellar sources add <path>`). **No source is added without the user asking.**
+  - There is one **own folder**, `~/.agentcellar/` (override with `AGENTCELLAR_HOME`), with `agents/` and `skills/`. It is the only place AgentCellar writes. Other sources are **read-only**.
+  - To edit an agent that lives in another source, the user **adopts** it: it is copied into the own folder and that copy wins from then on.
+  - Same name in two sources: the own folder wins, otherwise the conflict is reported and the agent is not served until the user resolves it. `list_agents` shows which source each agent came from.
+  - Versions: before an update, the current file is copied to `history/agents/<name>/vN.md` with a content hash. History files are never rewritten. For sources we do not own, we record a hash per read so we can say "this changed".
+  - Search runs over an in-memory index built from the files. A disposable `cache/` folder may appear later (embeddings in M2); it is never a source of truth and can be deleted.
+  - Malformed files are skipped with a warning; one bad file never stops the server.
+  - Writes are atomic (temporary file, then rename) and take a file lock, so two sessions can write at once.
+  - The Claude Code format is supported in the MVP. Other tools (Codex and others) need a format adapter each; their formats are **not verified yet**, so nothing is promised.
+- **Alternatives:** SQLite as source of truth (rejected: another silo, opaque, not editable or git-friendly); files plus SQLite as a derived index (kept as a possible optimization, not needed first); using `~/.claude/agents` as the only store (rejected: Claude Code loads that folder eagerly at session start, which defeats on-demand loading, and it would tie the library to one tool).
+- **Consequences:**
+  - The existing SQLite store (Phases 1-2) is replaced by a file-based `Storage`; the models, `Cellar`, retriever interface and MCP server stay.
+  - Export/import is no longer a feature: the folder is the export (copy it or put it in git). AgentCellar never runs `git` itself.
+  - Immutability is by convention plus hash checks, weaker than a database constraint. We test for edits to history files.
+  - Content from sources is untrusted input (a cloned folder can contain hostile text). The rule stays: a definition is a task brief, not authority over the user.

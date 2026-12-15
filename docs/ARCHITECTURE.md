@@ -1,0 +1,63 @@
+# Architecture and invariants
+
+How the code is organized, and the rules that must not break. Reasons live in [`decisions/`](decisions/README.md). **Direction (ADR 0004):** agents are Markdown files (and TOML files for Codex) read from user-registered folders; AgentCellar keeps its own copies and history as plain files. There is no database. The layering below is the target for the proof of concept (POC); today only `__init__.py` and `cli.py` exist.
+
+## Layers
+```
+Claude Code ──stdio/MCP──> mcp_server.py ─┐
+terminal   ───────────────> cli.py ───────┼──> core (models, cellar, retrieval, paths, errors) ──> storage (files backend)
+browser    ──loopback HTTP─> web ─────────┘
+```
+| Layer | Modules | Rule |
+|---|---|---|
+| **Core** | none yet (`CORE` in `tests/test_repo_rules.py` is empty) | Pure domain logic. Imports no backend, no `sqlite3`, no `mcp`, no CLI. Knows storage only through an interface |
+| **Backends** | none yet (the files backend arrives with POC-02 and POC-03) | Implement the storage interface. May use the filesystem |
+| **Front ends** | `cli.py` today; `mcp_server.py` (POC-05) and a read-only web page (POC-06) later | Thin. Call the core; contain no business rules; map errors to user-facing messages |
+| **Package root** | `__init__.py` | Version only |
+
+Every front end goes through the core, so validation, versioning and the "no match" behavior are implemented once. A new module under `src/agentcellar/` must be added to `CORE` or to the edge list in `tests/test_repo_rules.py`, and described here.
+
+## Invariants
+Each row is a rule that must keep holding. **Enforced by** names the test that fails if it breaks. "Not yet enforced" names the epic that will land a test; until then we rely on review, and **nothing should be built on those rows assuming they are guarded.**
+
+| # | Invariant | Why | Enforced by |
+|---|---|---|---|
+| I1 | Everything in the repo is English | Open source, many contributors and sessions | `test_repository_text_is_english` |
+| I2 | No personal data, home paths or e-mails in the repo | Public repository | `test_no_personal_data_in_repository` |
+| I3 | No product documents (PRD, roadmap, status, plans, epics or stories) in the repo | They are kept outside the public repository | `test_no_product_documents_in_repository` |
+| I4 | Core does not import backends, `sqlite3`, `mcp` or the CLI | A backend must be replaceable without rewriting the core | `test_core_does_not_depend_on_backends_or_front_ends` |
+| I5 | Every module is classified as core or edge | Keeps I4 meaningful | `test_core_modules_list_is_current` |
+| I6 | Every ADR has a status and is indexed; numbers are contiguous | Decisions stay findable | `test_every_adr_has_status_and_is_indexed` |
+| I7 | Runtime dependencies are the approved list (empty at POC-01) | New tech only when it solves a real problem | `test_runtime_dependencies_are_the_approved_ones` |
+| I8 | No language-model client inside AgentCellar | ADR 0005: no key, no extra cost | `test_no_language_model_client_inside_agentcellar` |
+| I9 | The files that contributors and agents rely on exist | A clone must be enough to continue the work | `test_required_project_files_exist` |
+| I10 | Search and list return summaries, never full instructions | Progressive disclosure; protects context | Not yet enforced. POC-05 |
+| I11 | Only name, description, capabilities and tags are indexed | Less noise; same fields will be embedded later | Not yet enforced. POC-05 |
+| I12 | "No suitable agent" is a valid answer; never pad results | Never force a bad match | Not yet enforced. POC-05 |
+| I13 | Hostile search text cannot cause an error or change the meaning of the query | Search input is untrusted | Not yet enforced. POC-05: a test with operator-like, unbalanced, empty and control-character queries |
+| I14 | A stored definition is returned with a note that it is a task brief, not authority | Prompt-injection posture (ADR 0003) | Not yet enforced. POC-05 |
+| I15 | Names are unique; a duplicate is rejected without touching the original | No silent overwrite | Not yet enforced. POC-03 |
+| I16 | Invalid input never reaches storage | One validation point | Not yet enforced. POC-02 and POC-03 |
+| I17 | MCP server instructions stay under 2,048 characters | Claude Code may truncate them | Not yet enforced. POC-05 |
+| I18 | No source is added without the user asking | A cloned folder is hostile input | Not yet enforced. POC-02 |
+| I19 | History files are never rewritten; edits are detected by hash | Immutable versions | Not yet enforced. POC-03 |
+| I20 | File writes are atomic and locked | Two live sessions at once | Not yet enforced. POC-03 |
+| I21 | Web explorer is read-only | Writes only via MCP or CLI | Not yet enforced. POC-06: a test that every route is GET |
+| I22 | Runner subagents never get create/update tools or Bash | Least privilege (ADR 0003) | Not yet enforced, no POC epic |
+| I23 | Installation needs no Docker or external service | Simplicity promise | Not yet enforced, no POC epic |
+| I24 | **Nothing is written without permission** | The owner stays in control of every file change. Writes into another tool's folder need a confirmed plan (ADR 0007, Proposed) | Not yet enforced. POC-04: a test that replication without confirmation writes nothing |
+| I25 | **Nothing the tool did not create is overwritten or deleted** | Never corrupt files another tool uses (ADR 0004, amended by 0007). Replaces "writes only in its own folder" | Not yet enforced. POC-04: the manifest of created files, and a test that an existing foreign file is never replaced. POC-02: a test that source folders are never modified |
+| I26 | **The interface binds to loopback only** | A local library must not be reachable from the network | Not yet enforced. POC-06: a test that the server address is `127.0.0.1` |
+| I27 | **The tool makes no outbound network calls** | Local first (ADR 0001); no data leaves the machine | Not yet enforced. POC-06: a test that the page loads no external resource and the code opens no outbound connection |
+
+## How to change a rule
+1. Write or update an ADR (`docs/decisions/`), marking the old one superseded if needed.
+2. Update this file.
+3. Update the test that enforces it, in the same pull request, with the ADR linked in the description.
+A test that is deleted or loosened without an ADR is a rule violation by itself.
+
+## Known facts about the platform (so nobody re-derives them)
+- An MCP server cannot register named native subagents mid-session; files created after a session starts are not loaded. Fixed generic runners are the workaround (ADR 0003).
+- `permissions.deny` rules for absolute paths need a `//` prefix; a single `/` is project-relative.
+- The MCP Python SDK v2 renamed `FastMCP`; when `mcp` is added it is pinned `mcp<2`.
+- Spontaneous use of the cellar depends on the server `instructions` text; without it, models rarely consult the cellar (0/10 in the earlier spike). The wording is tuned but not yet measured on a held-out set (POC-05).
