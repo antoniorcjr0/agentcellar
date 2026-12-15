@@ -303,3 +303,9 @@ def test_a_broken_version_record_is_reported_not_crashed_on(env):
     assert code == 1
     assert str(record_file) in err
     assert Path(record_file).read_text(encoding="utf-8") == "{not json"
+
+
+def test_cellar_and_source_readers_cover_the_same_platforms():
+    from agentcellar import sources, cellar
+
+    assert cellar.READ_AGENT.keys() == sources.READERS.keys()
