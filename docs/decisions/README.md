@@ -9,3 +9,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0005 Management and evaluation layer, no model of its own](0005-management-and-evaluation-layer.md)
 - [0006 V1 technology stack (Proposed)](0006-stack.md), evidence in [`evidence/0006-stack.md`](evidence/0006-stack.md)
 - [0007 Writing into other tools' folders (Proposed)](0007-writing-into-other-tools-folders.md)
+- [0008 Search indexes the instructions text (Proposed)](0008-index-instructions-text.md)

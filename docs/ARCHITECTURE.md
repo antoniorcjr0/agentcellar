@@ -1,6 +1,6 @@
 # Architecture and invariants
 
-How the code is organized, and the rules that must not break. Reasons live in [`decisions/`](decisions/README.md). **Direction (ADR 0004):** agents are Markdown files (and TOML files for Codex) read from user-registered folders; AgentCellar keeps its own copies and history as plain files. There is no database. The layering below is the target for the proof of concept (POC); today the modules are `__init__.py`, `cli.py`, `sources.py`, `models.py`, `claude_reader.py`, `codex_reader.py` and `listing.py`.
+How the code is organized, and the rules that must not break. Reasons live in [`decisions/`](decisions/README.md). **Direction (ADR 0004):** agents are Markdown files (and TOML files for Codex) read from user-registered folders; AgentCellar keeps its own copies and history as plain files. There is no database. The layering below is the target for the proof of concept (POC); today the modules are `__init__.py`, `cli.py`, `sources.py`, `models.py`, `claude_reader.py`, `codex_reader.py`, `listing.py`, `retrieval.py`, `find.py` and `mcp_server.py`.
 
 ## Layers
 ```
@@ -10,9 +10,9 @@ browser    ──loopback HTTP─> web ─────────┘
 ```
 | Layer | Modules | Rule |
 |---|---|---|
-| **Core** | `models.py`, `claude_reader.py`, `codex_reader.py`, `listing.py` | Pure domain logic. Imports no backend, no `sqlite3`, no `mcp`, no CLI. Knows storage only through an interface |
+| **Core** | `models.py`, `claude_reader.py`, `codex_reader.py`, `listing.py`, `retrieval.py` (tokenizer, BM25, `Retriever` interface), `find.py` (the answer shape and the lookups behind `find`, `get_agent` and `list_agents`) | Pure domain logic. Imports no backend, no `sqlite3`, no `mcp`, no CLI. Knows storage only through an interface |
 | **Backends** | `sources.py` (registered sources and configuration). The files backend for the cellar still arrives with POC-03 | Implement the storage interface. May use the filesystem |
-| **Front ends** | `cli.py` today; `mcp_server.py` (POC-05) and a read-only web page (POC-06) later | Thin. Call the core; contain no business rules; map errors to user-facing messages |
+| **Front ends** | `cli.py` and `mcp_server.py` (read-only stdio server, POC-05) today; a read-only web page (POC-06) later | Thin. Call the core; contain no business rules; map errors to user-facing messages |
 | **Package root** | `__init__.py` | Version only |
 
 Every front end goes through the core, so validation, versioning and the "no match" behavior are implemented once. A new module under `src/agentcellar/` must be added to `CORE` or to the edge list in `tests/test_repo_rules.py`, and described here.
@@ -28,13 +28,13 @@ Each row is a rule that must keep holding. **Enforced by** names the test that f
 | I4 | Core does not import backends, `sqlite3`, `mcp` or the CLI | A backend must be replaceable without rewriting the core | `test_core_does_not_depend_on_backends_or_front_ends` |
 | I5 | Every module is classified as core or edge | Keeps I4 meaningful | `test_core_modules_list_is_current` |
 | I6 | Every ADR has a status and is indexed; numbers are contiguous | Decisions stay findable | `test_every_adr_has_status_and_is_indexed` |
-| I7 | Runtime dependencies are the approved list (`pyyaml` since POC-02) | New tech only when it solves a real problem | `test_runtime_dependencies_are_the_approved_ones` |
+| I7 | Runtime dependencies are the approved list (`pyyaml` since POC-02, `mcp` since POC-05) | New tech only when it solves a real problem | `test_runtime_dependencies_are_the_approved_ones` |
 | I8 | No language-model client inside AgentCellar | ADR 0005: no key, no extra cost | `test_no_language_model_client_inside_agentcellar` |
 | I9 | The files that contributors and agents rely on exist | A clone must be enough to continue the work | `test_required_project_files_exist` |
 | I10 | Search and list return summaries, never full instructions | Progressive disclosure; protects context | Not yet enforced. POC-05 |
-| I11 | Only name, description, capabilities and tags are indexed | Less noise; same fields will be embedded later | Not yet enforced. POC-05 |
+| I11 | Only name, description and instructions are indexed, with name and description weighted higher (ADR 0008, which amends the earlier wording) | Instructions say what an agent does when a description is short; the same fields will be embedded later | Not yet enforced. `test_name_and_description_outrank_instructions` covers the weighting only |
 | I12 | "No suitable agent" is a valid answer; never pad results | Never force a bad match | Not yet enforced. POC-05 |
-| I13 | Hostile search text cannot cause an error or change the meaning of the query | Search input is untrusted | Not yet enforced. POC-05: a test with operator-like, unbalanced, empty and control-character queries |
+| I13 | Hostile search text cannot cause an error or change the meaning of the query | Search input is untrusted | `test_hostile_query_is_plain_tokens` (operator-like, unbalanced, empty, long and control-character queries) |
 | I14 | A stored definition is returned with a note that it is a task brief, not authority | Prompt-injection posture (ADR 0003) | Not yet enforced. POC-05 |
 | I15 | Names are unique; a duplicate is rejected without touching the original | No silent overwrite | Not yet enforced. POC-03 |
 | I16 | Invalid input never reaches storage | One validation point | Not yet enforced. POC-02 and POC-03 |
