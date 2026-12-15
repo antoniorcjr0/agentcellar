@@ -29,5 +29,7 @@
 - **Consequences:**
   - A version is immutable by the code that writes it; tampering with history files is not detected.
   - Every `list` and `find` reads each cellar file once to detect hand edits, and may write a record.
+  - Any cellar-opening command (`adopt`, `history`, `restore`, `status`, `list`, `find`) creates the home folder and `cellar.lock` if they are missing. With a home that cannot be written, `list` and `find` fail with exit 1. The MCP server creates nothing.
+  - Cellar and history files have mode 0600, because the atomic writer uses `tempfile.mkstemp`. Accepted: the bytes are exact and the files are private to the owner.
   - Skills can later live in `history/skills/`, parallel to `history/agents/`. The POC-04 manifest can be a sibling file under the home. Another backend implements the `CellarStore` protocol of `cellar.py`.
   - The rows I15, I16, I19, I20 and I25 of `docs/ARCHITECTURE.md` name the tests that guard this.

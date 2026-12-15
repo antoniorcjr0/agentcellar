@@ -308,3 +308,29 @@ def test_unreadable_cellar_file_is_skipped_and_masks_source(env, text, reason):
     assert reason in skipped["reason"]
     assert str(folder / "same.md") not in out
     assert data["summary"]["skipped"] == 1
+
+
+def test_list_with_no_source_shows_cellar_agents(env):
+    folder = cellar_world(env)
+    env.run("sources", "remove", str(folder))
+    code, out, err = env.run("list")
+    assert code == 0
+    assert "no sources registered" not in out
+    assert "same" in out and "changed" in out and "plain" not in out
+    data = json.loads(env.run("list", "--json")[1])
+    assert sorted(a["name"] for a in data["agents"]) == ["changed", "same"]
+    assert all(a["in_cellar"] and not a["source_differs"] for a in data["agents"])
+
+
+def test_list_with_no_source_and_empty_cellar(env):
+    code, out, err = env.run("list")
+    assert code == 0
+    assert out.startswith("no sources registered\n")
+
+
+def test_list_on_a_new_home_creates_only_home_and_lock(env):
+    assert not env.cellar.exists()
+    code, out, err = env.run("list")
+    assert code == 0
+    assert out.startswith("no sources registered\n")
+    assert [p.name for p in env.cellar.iterdir()] == ["cellar.lock"]

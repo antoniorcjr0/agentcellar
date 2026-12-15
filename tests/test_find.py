@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -221,3 +222,30 @@ def test_find_works_when_only_the_cellar_has_the_agent(env):
     code, out, err = env.run("find", "alpha", "--json")
     assert code == 0
     assert [c["name"] for c in json.loads(out)["candidates"]] == ["same"]
+
+
+def test_find_with_no_source_searches_cellar(env):
+    folder = cellar_world(env)
+    env.run("sources", "remove", str(folder))
+    code, out, err = env.run("find", "alpha")
+    assert code == 0
+    assert "same" in out
+
+
+def test_find_with_no_source_and_empty_cellar(env):
+    code, out, err = env.run("find", "alpha")
+    assert code == 2
+    assert "no sources registered" in err
+
+
+def test_find_with_read_only_home_fails(env):
+    if os.geteuid() == 0:
+        pytest.skip("root can write to a read-only folder")
+    env.cellar.mkdir()
+    env.cellar.chmod(0o500)
+    try:
+        code, out, err = env.run("find", "alpha")
+    finally:
+        env.cellar.chmod(0o700)
+    assert code == 1
+    assert err.startswith("error:")
