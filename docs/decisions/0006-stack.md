@@ -11,7 +11,7 @@ These replace the corresponding recommendations in the sections below. Where a s
 
 - **Python:** `>=3.11` (OQ7 answered (a)). `tomllib` is the standard library for reading TOML.
 - **YAML and TOML for the POC:** `PyYAML` and `tomli-w` (OQ4 answered (b), a documented limitation). `ruamel.yaml` and `tomlkit` are no longer the recommendation for the POC. Editing through AgentCellar rewrites frontmatter or TOML and drops comments inside it; the Markdown body is kept byte for byte.
-- **Dependency timing:** zero runtime dependencies at POC-01. `PyYAML` and `tomli-w` arrive with POC-02, `mcp` (`<2`) with POC-05. Each addition needs an ADR and an update of `APPROVED_DEPENDENCIES` in `tests/test_repo_rules.py`.
+- **Dependency timing:** zero runtime dependencies at POC-01. `PyYAML` arrives with POC-02, `tomli-w` with the first epic that writes TOML (POC-04), `mcp` (`<2`) with POC-05. Each addition needs an ADR and an update of `APPROVED_DEPENDENCIES` in `tests/test_repo_rules.py`.
 - **`Origin` check:** there is no `Origin` or `Host` check until the interface can edit. The POC interface does not write, so OQ8 (a) is deferred until editing exists.
 - **CI:** Linux only, `ubuntu-latest`, Python 3.11 and 3.14. macOS and Windows are best effort and not in the matrix (OQ3 answered (b)).
 - **Name:** `agentcellar` is the package name during development and is provisional. The public name is the owner's decision; nothing is registered or published. The command stays `agentcellar`.
@@ -25,7 +25,7 @@ These replace the corresponding recommendations in the sections below. Where a s
 | Python | `requires-python >=3.11` | keep `>=3.10` and add `tomli` | section 1 |
 | YAML frontmatter, read and write | `PyYAML` (added in POC-02) | `ruamel.yaml`, keeps comments on edit | section 2, owner decision |
 | TOML read | `tomllib` (standard library) | `tomli` | section 2 |
-| TOML write | `tomli-w` (added in POC-02) | `tomlkit`, keeps comments on edit | section 2, owner decision |
+| TOML write | `tomli-w` (added in POC-04) | `tomlkit`, keeps comments on edit | section 2, owner decision |
 | Web server | `http.server.ThreadingHTTPServer` | Starlette + uvicorn (already installed through `mcp`) | section 3 |
 | Page building | `string.Template` / `html.escape` helpers, a few static files with light JavaScript, all served by the package | Jinja2 (not installed today) | section 3 |
 | CLI | `argparse` (keep) | typer or click | section 4 |
@@ -38,7 +38,7 @@ These replace the corresponding recommendations in the sections below. Where a s
 | Type checker | mypy, default strictness, as a dev dependency and a CI step | `ty`; or none | section 8 |
 | CI matrix | Linux only (`ubuntu-latest`) x Python 3.11 and 3.14 | add macOS; keep 3.10 and 3.12 | sections 1, 8, 9, owner decision |
 
-Runtime dependencies at POC-01: none. Later epics add two (`PyYAML`, `tomli-w`) in POC-02 and `mcp` in POC-05. Nothing else is added.
+Runtime dependencies at POC-01: none. Later epics add `PyYAML` in POC-02, `tomli-w` in POC-04 and `mcp` in POC-05. Nothing else is added.
 
 ## 1. Minimum Python version (R1)
 
@@ -179,13 +179,13 @@ All rows: `read it` from `https://pypi.org/pypi/<name>/json`, 2026-12-15 (E03). 
 | mcp (approved) | `>=1.2,<2` | MIT | 1.30.0, 2026-09-07 | `>=3.10`, classifiers 3.10-3.14 | the MCP server | none | n/a |
 | pydantic (approved) | `>=2.5,<3` | MIT | 2.14.4, 2026-11-19 | `>=3.10`, classifiers 3.10-3.15 | neutral model validation | `dataclasses` (no validation) | yes |
 | PyYAML (added in POC-02) | `>=6,<7` | MIT | 6.0.5, 2026-12-15 | `>=3.10` | read and write YAML frontmatter | none (no YAML) | no |
-| tomli-w (added in POC-02) | `>=1.2,<2` | MIT by classifier | 1.2.0, 2025-01-15 | PyPI says `>=3.9`, repository master says `>=3.10` (E04) | write Codex TOML | `tomllib` reads only | no |
+| tomli-w (added in POC-04) | `>=1.2,<2` | MIT by classifier | 1.2.0, 2025-01-15 | PyPI says `>=3.9`, repository master says `>=3.10` (E04) | write Codex TOML | `tomllib` reads only | no |
 | ruamel.yaml (not chosen) | `>=0.19,<0.20` | MIT | 0.19.1, 2026-01-02 | `>=3.9`, classifiers 3.9-3.14 | keeps comments and YAML 1.2 scalars | none (no YAML) | no |
 | tomlkit (not chosen) | `>=0.15,<1` | MIT | 0.15.3, 2026-11-24 | `>=3.9`, classifiers 3.9-3.15 | keeps comments | `tomllib` reads only | no |
 
 - None of the four packages has a runtime dependency of its own that matters here; the two chosen ones are absent from the `mcp` tree.
 - Not in the table because the standard library does it: TOML reading (`tomllib`), HTTP server, templating, CLI, hashing, atomic writes, locking, BM25.
-- At POC-01 the runtime dependency list is empty. `PyYAML` and `tomli-w` become approved when POC-02 adds them, and `mcp` when POC-05 adds it.
+- At POC-01 the runtime dependency list is empty. `PyYAML` becomes approved when POC-02 adds it, `tomli-w` when POC-04 adds it, and `mcp` when POC-05 adds it.
 - Every addition needs `APPROVED_DEPENDENCIES` in `tests/test_repo_rules.py` updated in the same pull request that adds it (CONTRIBUTING). This ADR changes neither.
 - The ADR does not claim these versions work together with `mcp` 1.30.0 in one environment: no resolver run with them added was made (`not verified`).
 
