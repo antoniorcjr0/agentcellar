@@ -382,7 +382,7 @@ def test_status_reports_a_cellar_edit_and_leaves_source_alone(env):
     assert source.read_bytes() == source_before
 
 
-def test_status_prints_the_skip_warnings_of_list_and_find(env):
+def test_status_unreadable_source_copy_is_missing_with_warning(env):
     source = adopted(env)
     source.write_text("no frontmatter at all\n", encoding="utf-8")
     code, out, err = env.run("status")
