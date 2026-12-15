@@ -380,3 +380,13 @@ def test_status_reports_a_cellar_edit_and_leaves_source_alone(env):
     assert out.splitlines()[1].split()[2] == "2"
     assert "differs" in out
     assert source.read_bytes() == source_before
+
+
+def test_status_prints_the_skip_warnings_of_list_and_find(env):
+    source = adopted(env)
+    source.write_text("no frontmatter at all\n", encoding="utf-8")
+    code, out, err = env.run("status")
+    assert code == 0
+    assert out.splitlines()[1].split()[-1] == "missing"
+    assert f"warning: {source}:" in err
+    assert "no frontmatter" in err

@@ -336,6 +336,7 @@ def run_status() -> int:
     with opened_cellar() as store:
         loaded = load_agents(agentcellar_home())
         status = build_status(read_cellar(store), loaded.agents)
+    print_warnings(loaded.skipped)
     if not status.rows:
         print("no agents in the cellar")
     else:
