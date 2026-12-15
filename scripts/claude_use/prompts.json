@@ -1,0 +1,18 @@
+[
+  {"prompt": "Do I have an agent for reviewing Python pull requests?", "should_call": true},
+  {"prompt": "Is there an agent that can help me write database migrations?", "should_call": true},
+  {"prompt": "List my agents.", "should_call": true},
+  {"prompt": "I need an agent to summarize meeting notes. Which ones do I have?", "should_call": true},
+  {"prompt": "Eu tenho algum agente para revisar código Python?", "should_call": true},
+  {"prompt": "Existe um agente para escrever testes unitários?", "should_call": true},
+  {"prompt": "Do I have an agent for planning a wedding menu?", "should_call": true},
+  {"prompt": "Show me which agents exist for security audits.", "should_call": true},
+  {"prompt": "Explain what a Python list comprehension is.", "should_call": false},
+  {"prompt": "What is 17 times 23?", "should_call": false},
+  {"prompt": "Write a haiku about autumn.", "should_call": false},
+  {"prompt": "Translate 'good morning' into Portuguese.", "should_call": false},
+  {"prompt": "Write a Python function that reverses a string.", "should_call": false},
+  {"prompt": "What is the difference between TCP and UDP?", "should_call": false},
+  {"prompt": "Explique em poucas palavras o que é uma API REST.", "should_call": false},
+  {"prompt": "Fix the typo in this sentence: 'The qick brown fox jumps.'", "should_call": false}
+]
