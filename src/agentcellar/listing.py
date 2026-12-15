@@ -4,13 +4,15 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from agentcellar.models import PLATFORMS, Agent, Skipped
+from agentcellar.models import PLATFORMS, Agent, Skipped, CellarState
 
 
 @dataclass(frozen=True)
 class Row:
     agent: Agent
     duplicate_name: bool
+    in_cellar: bool = False
+    source_differs: bool = False
 
 
 @dataclass(frozen=True)
@@ -19,10 +21,21 @@ class Listing:
     skipped: tuple[Skipped, ...]
 
 
-def build_listing(agents: Iterable[Agent], skipped: Iterable[Skipped]) -> Listing:
+def build_listing(
+    agents: Iterable[Agent], skipped: Iterable[Skipped], cellar_state: CellarState | None = None
+) -> Listing:
     ordered = sorted(agents, key=lambda a: (a.platform, a.name, a.source_path))
     names = Counter(a.name for a in ordered)
-    rows = tuple(Row(a, names[a.name] > 1) for a in ordered)
+    state = cellar_state or {}
+    rows = tuple(
+        Row(
+            a,
+            names[a.name] > 1,
+            (a.platform, a.name) in state,
+            state.get((a.platform, a.name), False),
+        )
+        for a in ordered
+    )
     return Listing(rows, tuple(skipped))
 
 

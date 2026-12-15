@@ -5,35 +5,45 @@
       "name": "alpha",
       "description": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\nsecond line",
       "source_path": "<root>/claude/alpha.md",
-      "duplicate_name": false
+      "duplicate_name": false,
+      "in_cellar": false,
+      "source_differs": false
     },
     {
       "platform": "claude",
       "name": "shared",
       "description": "Same name, claude side.",
       "source_path": "<root>/claude/shared.md",
-      "duplicate_name": true
+      "duplicate_name": true,
+      "in_cellar": false,
+      "source_differs": false
     },
     {
       "platform": "claude",
       "name": "zeta",
       "description": "Last one.",
       "source_path": "<root>/claude/zeta.md",
-      "duplicate_name": false
+      "duplicate_name": false,
+      "in_cellar": false,
+      "source_differs": false
     },
     {
       "platform": "codex",
       "name": "planner",
       "description": "Plans.",
       "source_path": "<root>/codex/planner.toml",
-      "duplicate_name": false
+      "duplicate_name": false,
+      "in_cellar": false,
+      "source_differs": false
     },
     {
       "platform": "codex",
       "name": "shared",
       "description": "Same name, codex side.",
       "source_path": "<root>/codex/other-file-name.toml",
-      "duplicate_name": true
+      "duplicate_name": true,
+      "in_cellar": false,
+      "source_differs": false
     }
   ],
   "skipped": [

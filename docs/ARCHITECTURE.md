@@ -1,6 +1,6 @@
 # Architecture and invariants
 
-How the code is organized, and the rules that must not break. Reasons live in [`decisions/`](decisions/README.md). **Direction (ADR 0004):** agents are Markdown files (and TOML files for Codex) read from user-registered folders; AgentCellar keeps its own copies and history as plain files. There is no database. The layering below is the target for the proof of concept (POC); today the modules are `__init__.py`, `cli.py`, `sources.py`, `models.py`, `claude_reader.py`, `codex_reader.py`, `listing.py`, `retrieval.py`, `find.py` and `mcp_server.py`.
+How the code is organized, and the rules that must not break. Reasons live in [`decisions/`](decisions/README.md). **Direction (ADR 0004):** agents are Markdown files (and TOML files for Codex) read from user-registered folders; AgentCellar keeps its own copies and history as plain files. There is no database. The layering below is the target for the proof of concept (POC); today the modules are `__init__.py`, `cli.py`, `sources.py`, `models.py`, `claude_reader.py`, `codex_reader.py`, `listing.py`, `retrieval.py`, `find.py`, `cellar.py`, `cellar_files.py` and `mcp_server.py`.
 
 ## Layers
 ```
@@ -10,8 +10,8 @@ browser    ──loopback HTTP─> web ─────────┘
 ```
 | Layer | Modules | Rule |
 |---|---|---|
-| **Core** | `models.py`, `claude_reader.py`, `codex_reader.py`, `listing.py`, `retrieval.py` (tokenizer, BM25, `Retriever` interface), `find.py` (the answer shape and the lookups behind `find`, `get_agent` and `list_agents`) | Pure domain logic. Imports no backend, no `sqlite3`, no `mcp`, no CLI. Knows storage only through an interface |
-| **Backends** | `sources.py` (registered sources and configuration). The files backend for the cellar still arrives with POC-03 | Implement the storage interface. May use the filesystem |
+| **Core** | `models.py`, `claude_reader.py`, `codex_reader.py`, `listing.py`, `retrieval.py` (tokenizer, BM25, `Retriever` interface), `find.py` (the answer shape and the lookups behind `find`, `get_agent` and `list_agents`), `cellar.py` (name encoding, versions, adopt, restore, hand-edit detection, status and the resolution of source agents against the cellar, behind the `CellarStore` interface; ADR 0009) | Pure domain logic. Imports no backend, no `sqlite3`, no `mcp`, no CLI. Knows storage only through an interface |
+| **Backends** | `sources.py` (registered sources and configuration), `cellar_files.py` (the files backend of the cellar: layout, atomic writes, the lock and the repair of leftovers; ADR 0009) | Implement the storage interface. May use the filesystem |
 | **Front ends** | `cli.py` and `mcp_server.py` (read-only stdio server, POC-05) today; a read-only web page (POC-06) later | Thin. Call the core; contain no business rules; map errors to user-facing messages |
 | **Package root** | `__init__.py` | Version only |
 
@@ -36,17 +36,17 @@ Each row is a rule that must keep holding. **Enforced by** names the test that f
 | I12 | "No suitable agent" is a valid answer; never pad results | Never force a bad match | Not yet enforced. POC-05 |
 | I13 | Hostile search text cannot cause an error or change the meaning of the query | Search input is untrusted | `test_hostile_query_is_plain_tokens` (operator-like, unbalanced, empty, long and control-character queries) |
 | I14 | A stored definition is returned with a note that it is a task brief, not authority | Prompt-injection posture (ADR 0003) | Not yet enforced. POC-05 |
-| I15 | Names are unique; a duplicate is rejected without touching the original | No silent overwrite | Not yet enforced. POC-03 |
-| I16 | Invalid input never reaches storage | One validation point | Not yet enforced. POC-02 and POC-03 |
+| I15 | Names are unique; a duplicate is rejected without touching the original | No silent overwrite | `test_adopt_again_different_refuses_and_points_to_status`, `test_adopt_never_replaces_a_foreign_file` |
+| I16 | Invalid input never reaches storage | One validation point | `test_invalid_platform_never_reaches_storage`, `test_hostile_names_stay_inside_the_cellar` (the cellar). Other inputs: not yet enforced |
 | I17 | MCP server instructions stay under 2,048 characters | Claude Code may truncate them | Not yet enforced. POC-05 |
 | I18 | No source is added without the user asking | A cloned folder is hostile input | `test_no_source_is_added_without_the_user_asking` |
-| I19 | History files are never rewritten; edits are detected by hash | Immutable versions | Not yet enforced. POC-03 |
-| I20 | File writes are atomic and locked | Two live sessions at once | Not yet enforced. POC-03 |
+| I19 | History files are never rewritten; edits are detected by hash | Immutable versions | `test_history_files_are_never_rewritten`, `test_hand_edit_is_recorded_as_a_new_version`. Tampering with history files is not detected (ADR 0009) |
+| I20 | File writes are atomic and locked | Two live sessions at once | `test_four_processes_record_versions_concurrently`, `test_crash_between_temp_write_and_rename_keeps_old_state`, `test_crash_at_each_step_of_a_version_write` (cellar writes; `sources.json` is not written atomically yet) |
 | I21 | Web explorer is read-only | Writes only via MCP or CLI | Not yet enforced. POC-06: a test that every route is GET |
 | I22 | Runner subagents never get create/update tools or Bash | Least privilege (ADR 0003) | Not yet enforced, no POC epic |
 | I23 | Installation needs no Docker or external service | Simplicity promise | Not yet enforced, no POC epic |
 | I24 | **Nothing is written without permission** | The owner stays in control of every file change. Writes into another tool's folder need a confirmed plan (ADR 0007, Proposed) | Not yet enforced. POC-04: a test that replication without confirmation writes nothing |
-| I25 | **Nothing the tool did not create is overwritten or deleted** | Never corrupt files another tool uses (ADR 0004, amended by 0007). Replaces "writes only in its own folder" | `test_commands_never_modify_registered_sources` (source folders). Not yet enforced for foreign files in target folders: POC-04 (the manifest of created files, and a test that an existing foreign file is never replaced) |
+| I25 | **Nothing the tool did not create is overwritten or deleted** | Never corrupt files another tool uses (ADR 0004, amended by 0007). Replaces "writes only in its own folder" | `test_commands_never_modify_registered_sources` (source folders), `test_cellar_commands_write_only_in_the_home` (the own folder only), `test_adopt_never_replaces_a_foreign_file` (the cellar). Not yet enforced for foreign files in target folders: POC-04 (the manifest of created files, and a test that an existing foreign file is never replaced) |
 | I26 | **The interface binds to loopback only** | A local library must not be reachable from the network | Not yet enforced. POC-06: a test that the server address is `127.0.0.1` |
 | I27 | **The tool makes no outbound network calls** | Local first (ADR 0001); no data leaves the machine | Not yet enforced. POC-06: a test that the page loads no external resource and the code opens no outbound connection |
 

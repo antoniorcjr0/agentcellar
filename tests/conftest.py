@@ -93,3 +93,36 @@ def make_agent(
         content_hash="0" * 64,
         native={"name": name, "description": description},
     )
+
+
+def cellar_path(env: Env, platform: str, name: str) -> Path:
+    """Where the current cellar copy of an agent lives, by the documented layout."""
+    from agentcellar.cellar import cellar_key
+    from agentcellar.cellar_files import CellarFiles
+
+    return Path(CellarFiles(env.cellar).current_path(platform, cellar_key(name)))
+
+
+def cellar_versions(env: Env, platform: str, name: str):
+    """The committed versions of an agent, read straight from the files."""
+    from agentcellar.cellar import cellar_key
+    from agentcellar.cellar_files import CellarFiles
+
+    return CellarFiles(env.cellar).versions(platform, cellar_key(name))
+
+
+def cellar_world(env: Env) -> Path:
+    """One cellared agent whose source is the same, one whose source copy differs, one plain."""
+    folder = make_folder(
+        env.root / "claude",
+        {
+            "same.md": claude_text("same", "Handles alpha work."),
+            "changed.md": claude_text("changed", "Handles beta work."),
+            "plain.md": claude_text("plain", "Handles gamma work."),
+        },
+    )
+    env.run("sources", "add", str(folder))
+    assert env.run("adopt", "same")[0] == 0
+    assert env.run("adopt", "changed")[0] == 0
+    (folder / "changed.md").write_text(claude_text("changed", "Edited later."), encoding="utf-8")
+    return folder

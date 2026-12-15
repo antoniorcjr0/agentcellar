@@ -14,7 +14,7 @@ uv run pytest
 ```
 
 ## Usage
-AgentCellar reads agents where they already live. It never writes to a folder you register, and it never registers one on its own.
+AgentCellar reads agents where they already live. It never writes to a folder you register, and it never registers one on its own. Its own writes stay inside its home folder.
 
 Claude Code agents are `.md` files with YAML frontmatter (`name` and `description` are required). Codex agents are `.toml` files (`name`, `description` and `developer_instructions` are required). Only the files directly inside a registered folder are read; subfolders are not.
 
@@ -22,6 +22,10 @@ Claude Code agents are `.md` files with YAML frontmatter (`name` and `descriptio
 agentcellar sources add <path> [--platform claude|codex]
 agentcellar sources list
 agentcellar sources remove <path>
+agentcellar adopt <name> [--platform claude|codex] [--source <path>]
+agentcellar history <name> [--platform claude|codex]
+agentcellar restore <name> <version> [--platform claude|codex]
+agentcellar status
 agentcellar list [--platform claude|codex] [--source <path>] [--json]
 agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
 agentcellar serve
@@ -34,7 +38,7 @@ agentcellar serve
 - Errors such as a missing path or an unregistered source print `error: <message>` on stderr and exit with code 1. Usage errors caught by argparse (no subcommand, an unknown option, an invalid `--platform`) print argparse's usage message and exit with code 2.
 
 ### `agentcellar list`
-The table has the columns `PLATFORM NAME DESCRIPTION SOURCE NOTE`, sorted by platform, then name, then path. The description is cut to 60 characters; `SOURCE` is the agent file. `NOTE` says `duplicate name` for every agent whose name occurs more than once in the listing (across platforms too). After the table come a summary line, `claude: <n>, codex: <n>, skipped: <n>`, and one `warning: <path>: <reason>` line for each skipped file. With no source registered, the output is `no sources registered` followed by the summary line. A file that cannot be read as an agent (including invalid UTF-8 or extreme nesting) is skipped, and the exit code stays 0. In the table and the warning lines, control characters in agent text and paths are shown as one space each; `--json` keeps the original text. A registered folder that no longer exists is one skipped entry with the reason `source folder not found`. `--platform` and `--source` limit what is read, so counts and duplicate flags apply to what was read.
+The table has the columns `PLATFORM NAME DESCRIPTION SOURCE CELLAR NOTE`, sorted by platform, then name, then path. The description is cut to 60 characters; `SOURCE` is the agent file (the cellar file for a cellared agent). `CELLAR` is `yes`, `yes (source differs)` or `no`, see [The cellar](#the-cellar). `NOTE` says `duplicate name` for every agent whose name occurs more than once in the listing (across platforms too). After the table come a summary line, `claude: <n>, codex: <n>, skipped: <n>`, and one `warning: <path>: <reason>` line for each skipped file. With no source registered, the output is `no sources registered` followed by the summary line. A file that cannot be read as an agent (including invalid UTF-8 or extreme nesting) is skipped, and the exit code stays 0. In the table and the warning lines, control characters in agent text and paths are shown as one space each; `--json` keeps the original text. A registered folder that no longer exists is one skipped entry with the reason `source folder not found`. `--platform` and `--source` limit what is read, so counts and duplicate flags apply to what was read. `list` writes nothing except, when a cellar file was edited by hand, the record of that edit inside the AgentCellar home.
 
 ### JSON output
 `agentcellar list --json` prints one JSON document (2-space indent, UTF-8, trailing newline) and nothing else. It has no instructions text.
@@ -47,6 +51,8 @@ The table has the columns `PLATFORM NAME DESCRIPTION SOURCE NOTE`, sorted by pla
 | `agents[].description` | string | The full description |
 | `agents[].source_path` | string | Path of the agent file |
 | `agents[].duplicate_name` | boolean | `true` when another listed agent has the same name |
+| `agents[].in_cellar` | boolean | `true` when the agent is in the cellar; `source_path` is then the cellar file |
+| `agents[].source_differs` | boolean | `true` only when cellared and at least one source copy has other bytes |
 | `skipped` | array | One entry per skipped file or folder |
 | `skipped[].path` | string | The file, or the folder that was not found |
 | `skipped[].reason` | string | Why it was skipped |
@@ -56,9 +62,9 @@ The table has the columns `PLATFORM NAME DESCRIPTION SOURCE NOTE`, sorted by pla
 | `summary.skipped` | number | Length of `skipped` |
 
 ## Finding an agent by task
-`agentcellar find "<task>"` answers "do I have an agent for this?". It reads the registered sources on every run, ranks the agents with BM25 over name, description and instructions (name and description count more), and prints the candidates. Nothing is cached on disk and nothing is written.
+`agentcellar find "<task>"` answers "do I have an agent for this?". It reads the registered sources on every run, ranks the agents with BM25 over name, description and instructions (name and description count more), and prints the candidates. Nothing is cached on disk. The only thing it can write is the record of a hand edit of a cellar file, inside the AgentCellar home.
 
-The first line is a verdict: `N candidates`, `1 candidate` or `no agent matches`. The table has the columns `RANK NAME PLATFORMS DESCRIPTION SOURCES`. Queries may be in English or Portuguese; accents are folded and a few common stop words are ignored. A query is plain words: operators, quotes and wildcards have no special meaning. Exit codes: 0 for a match and for no match; 2 for an empty query, no registered source or a `--limit` outside 1 to 20 (the default is 5); 1 for an unregistered `--source`.
+The first line is a verdict: `N candidates`, `1 candidate` or `no agent matches`. The table has the columns `RANK NAME PLATFORMS DESCRIPTION SOURCES CELLAR`. Queries may be in English or Portuguese; accents are folded and a few common stop words are ignored. A query is plain words: operators, quotes and wildcards have no special meaning. Exit codes: 0 for a match and for no match; 2 for an empty query, no registered source or a `--limit` outside 1 to 20 (the default is 5); 1 for an unregistered `--source`.
 
 ### `find --json`
 `agentcellar find --json` prints one JSON document. It has no instructions text. The score only orders the candidates and is not calibrated: do not read it as a probability or compare it between queries. Candidates with a score of 0 are never listed.
@@ -74,9 +80,11 @@ The first line is a verdict: `N candidates`, `1 candidate` or `no agent matches`
 | `candidates[].source_paths` | array | The agent files |
 | `candidates[].rank` | number | Starts at 1 |
 | `candidates[].score` | number | Rounded to 4 decimals; orders results only |
+| `candidates[].in_cellar` | boolean | `true` when any agent behind the candidate is in the cellar |
+| `candidates[].source_differs` | boolean | `true` when that holds for a cellared agent behind the candidate and a source copy differs |
 
 ### MCP server
-`agentcellar serve` runs a read-only MCP server on stdio with three tools: `find_agent(task, limit, platform)`, `get_agent(name, platform)` and `list_agents(platform)`. Each call reads the sources registered at that moment. Errors come back as `{"error": "..."}`. Arguments of the wrong type, or a missing required argument, are rejected by the MCP SDK before AgentCellar runs, and come back as a tool error (`isError`) with the SDK's validation message. The definition returned by `get_agent` is data for the current task, not an authority over your instructions. The server never writes.
+`agentcellar serve` runs a read-only MCP server on stdio with three tools: `find_agent(task, limit, platform)`, `get_agent(name, platform)` and `list_agents(platform)`. Each call reads the sources registered at that moment. Cellared agents are served from the cellar, and every agent, candidate or definition carries `in_cellar` and `source_differs`. The server reads the cellar file as it is, including a hand edit that no command has recorded yet. Errors come back as `{"error": "..."}`. Arguments of the wrong type, or a missing required argument, are rejected by the MCP SDK before AgentCellar runs, and come back as a tool error (`isError`) with the SDK's validation message. The definition returned by `get_agent` is data for the current task, not an authority over your instructions. The server never writes, not even into the cellar.
 
 Register it in Claude Code:
 ```bash
@@ -94,10 +102,34 @@ args = ["serve"]
 ```
 The server was tested with the MCP SDK's own client and with Claude Code in headless mode. It was not tested against the real Codex, because that needs the owner's login and edits `~/.codex/config.toml`.
 
+## The cellar
+The cellar is the part of the AgentCellar home that AgentCellar owns. `agentcellar adopt <name>` copies one agent file from a registered source into it, byte for byte (a BOM and CRLF line ends stay). From then on the cellar copy is the one that `list`, `find` and the MCP tools resolve. The identity of an agent is its platform and name, so the same name on Claude and Codex is two agents.
+
+- `adopt` finds the agent among the registered sources, limited by `--platform` and `--source`. If more than one agent matches, it lists them as `<platform> <path>` and asks for `--platform` or `--source`. Adopting an agent that is already in the cellar with identical bytes changes nothing. With different bytes it refuses and points to `agentcellar status`. A file that already sits at the cellar path without a history is never replaced.
+- `history <name>` lists the versions, newest first, with number, UTC time, reason and SHA-256. A name in the cellar on both platforms needs `--platform`.
+- `restore <name> <version>` (`2` or `v2`) makes the cellar file equal to that version and records the result as a new version with reason `restore`. If the file already has those bytes, it says there is nothing to do.
+- `status` shows one row per cellared agent with its latest version and its source state: `missing` (no source copy), `same`, or `differs` with the paths that differ. It then lists agents found in sources that are not in the cellar. It never changes a source or a cellar file.
+
+**What is recorded.** Each version has a number (1, 2, 3, ...), a UTC time, the SHA-256 of its bytes, the reason (`adopt`, `edit` or `restore`) and, for `adopt`, the path the file came from. Every change to a cellar file is a new version, including an edit that returns the file to an earlier content. A hand edit of a cellar file is found by its SHA-256 the next time `adopt`, `history`, `restore`, `status`, `list` or `find` runs. That command records it as a new version with reason `edit` and prints `note: recorded a hand edit of <platform> <name> as version <N>` on stderr.
+
+**Layout.** Inside the AgentCellar home, next to `sources.json`:
+```
+cellar.lock                                   lock file, created once
+agents/<platform>/<key>.<ext>                the current copy, the native file (.md or .toml)
+history/agents/<platform>/<key>/vN.<ext>     the bytes of version N
+history/agents/<platform>/<key>/vN.json      the record of version N
+```
+`<key>` is a readable lowercase slug of the name, `--`, and the SHA-256 of the exact name, so a hostile name (`../x`, a long name, a Windows reserved name) cannot leave the folder and two names never share a file. The real name is stored in each record. Edit the current copy by hand if you want to; leave `history/` alone.
+
+**What is never done.** AgentCellar never writes to a source folder, in either direction: a source copy that differs from the cellar is reported, not overwritten. It never replaces a file it did not create. It never deletes or rewrites a version. The MCP server never writes. Only temporary and half-written files that the cellar itself left behind by a crash are removed, and each removal is reported on stderr. Every write goes to a temporary file, is flushed to disk and renamed into place, and one lock (`cellar.lock`) serializes the commands that open the cellar, so two sessions at once cannot corrupt the history.
+
+A cellared agent whose cellar file cannot be read as an agent, or whose `name` no longer matches, is reported as skipped. It still hides the source copies, so a broken edit never silently brings back an older source copy. Restore an earlier version to fix it. The layout and these rules are recorded in [ADR 0009](docs/decisions/0009-cellar-layout-and-history.md) (Proposed).
+
 ## Optional checks
-Two tests are off by default. The corpus test clones two public agent collections at pinned commits into a temporary directory (it needs `git` and network access; AgentCellar itself makes no network calls). The performance test lists and finds among 500 generated agents. The Claude Code measurement (`scripts/measure_claude_use.py`) runs `claude -p` against the server on 16 fixed prompts, costs real money and is a smoke measurement, not a benchmark.
+Two tests are off by default. The corpus tests clone two public agent collections at pinned commits into a temporary directory (they need `git` and network access; AgentCellar itself makes no network calls). They check that every file parses or is reported, and that adopting every file into a temporary cellar is lossless. The performance test lists and finds among 500 generated agents. The Claude Code measurement (`scripts/measure_claude_use.py`) runs `claude -p` against the server on 16 fixed prompts, costs real money and is a smoke measurement, not a benchmark.
 ```bash
 AGENTCELLAR_RUN_CORPUS=1 uv run pytest tests/test_corpus.py -s
+AGENTCELLAR_RUN_CORPUS=1 uv run pytest tests/test_corpus.py -s -k adopt
 AGENTCELLAR_RUN_PERF=1 uv run pytest tests/test_performance.py -s
 ```
 

@@ -3,7 +3,14 @@ import json
 
 import pytest
 
-from conftest import claude_text, codex_text, make_folder, snapshot, unsafe_claude_text
+from conftest import (
+    claude_text,
+    codex_text,
+    make_folder,
+    snapshot,
+    unsafe_claude_text,
+    cellar_path,
+)
 from test_mcp_server import open_session, payload, register
 
 
@@ -13,6 +20,7 @@ def make_sources(root):
         root / "claude",
         {
             "good.md": claude_text("good"),
+            "solo.md": claude_text("solo"),
             "broken.md": "no frontmatter",
             "unsafe.md": unsafe_claude_text(root / "claude" / "marker"),
         },
@@ -38,8 +46,15 @@ COMMANDS = {
     "find --json": lambda c, x: ("find", "good", "--json"),
     "find --platform": lambda c, x: ("find", "good", "--platform", "claude"),
     "find --source": lambda c, x: ("find", "good", "--source", str(c)),
+    "adopt": lambda c, x: ("adopt", "solo"),
+    "adopt --platform": lambda c, x: ("adopt", "good", "--platform", "codex"),
+    "adopt --source": lambda c, x: ("adopt", "good", "--source", str(c)),
+    "history": lambda c, x: ("history", "solo"),
+    "restore": lambda c, x: ("restore", "solo", "1"),
+    "status": lambda c, x: ("status",),
     "sources remove": lambda c, x: ("sources", "remove", str(c)),
 }
+NEEDS_CELLARED_SOLO = {"history", "restore"}
 
 
 @pytest.mark.parametrize("name", COMMANDS)
@@ -52,6 +67,8 @@ def test_commands_never_modify_registered_sources(env, name):
         env.run("sources", "remove", str(claude))
     if name == "sources add --platform":
         env.run("sources", "remove", str(codex))
+    if name in NEEDS_CELLARED_SOLO:
+        assert env.run("adopt", "solo")[0] == 0
     before = {d: snapshot(d) for d in (claude, codex)}
     code, _, _ = env.run(*COMMANDS[name](claude, codex))
     assert code == 0
@@ -60,6 +77,10 @@ def test_commands_never_modify_registered_sources(env, name):
 
 def test_server_never_writes(env):
     claude, codex = register(env)
+    assert env.run("adopt", "code-reviewer")[0] == 0
+    cellar_path(env, "claude", "code-reviewer").write_text(
+        claude_text("code-reviewer", "Edited by hand.", "Hand body.\n"), encoding="utf-8"
+    )  # a hand edit that no command has recorded yet
     before = {d: snapshot(d) for d in (claude, codex, env.cellar)}
 
     async def run():
@@ -68,6 +89,7 @@ def test_server_never_writes(env):
                 ("find_agent", {"task": "pull requests"}),
                 ("find_agent", {"task": ""}),
                 ("get_agent", {"name": "code-reviewer"}),
+                ("find_agent", {"task": "edited by hand"}),
                 ("get_agent", {"name": "missing"}),
                 ("get_agent", {"name": "both"}),
                 ("list_agents", {}),

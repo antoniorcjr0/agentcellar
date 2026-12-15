@@ -9,7 +9,14 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from conftest import claude_text, codex_text, make_folder
+from conftest import (
+    claude_text,
+    codex_text,
+    make_folder,
+    cellar_path,
+    cellar_versions,
+    cellar_world,
+)
 
 ENTRY = str(Path(sys.executable).parent / "agentcellar")
 
@@ -79,6 +86,8 @@ def test_find_agent(env):
         "source_paths",
         "rank",
         "score",
+        "in_cellar",
+        "source_differs",
     }
     assert call(env, "find_agent", task="kubernetes")["status"] == "NO_MATCH"
 
@@ -176,3 +185,50 @@ def test_instructions_under_2048_characters(env):
     instructions = asyncio.run(run())
     assert instructions and len(instructions) < 2048
 
+
+def test_find_agent_resolves_cellar(env):
+    folder = cellar_world(env)
+    found = {c["name"]: c for c in call(env, "find_agent", task="alpha beta gamma")["candidates"]}
+    assert sorted(found) == ["changed", "plain", "same"]
+    assert (found["same"]["in_cellar"], found["same"]["source_differs"]) == (True, False)
+    assert (found["changed"]["in_cellar"], found["changed"]["source_differs"]) == (True, True)
+    assert (found["plain"]["in_cellar"], found["plain"]["source_differs"]) == (False, False)
+    for name in ("same", "changed"):
+        assert found[name]["source_paths"] == [str(cellar_path(env, "claude", name))]
+    assert found["plain"]["source_paths"] == [str(folder / "plain.md")]
+
+
+def test_get_agent_resolves_cellar(env):
+    folder = cellar_world(env)
+    same = call(env, "get_agent", name="same")
+    changed = call(env, "get_agent", name="changed")
+    plain = call(env, "get_agent", name="plain")
+    assert (same["in_cellar"], same["source_differs"]) == (True, False)
+    assert (changed["in_cellar"], changed["source_differs"]) == (True, True)
+    assert (plain["in_cellar"], plain["source_differs"]) == (False, False)
+    assert same["source_path"] == str(cellar_path(env, "claude", "same"))
+    assert changed["source_path"] == str(cellar_path(env, "claude", "changed"))
+    assert changed["description"] == "Handles beta work."
+    assert plain["source_path"] == str(folder / "plain.md")
+    assert "not an authority" in changed["note"]
+
+
+def test_list_agents_resolves_cellar(env):
+    folder = cellar_world(env)
+    rows = {r["name"]: r for r in call(env, "list_agents")["agents"]}
+    assert len(call(env, "list_agents")["agents"]) == 3
+    assert (rows["same"]["in_cellar"], rows["same"]["source_differs"]) == (True, False)
+    assert (rows["changed"]["in_cellar"], rows["changed"]["source_differs"]) == (True, True)
+    assert (rows["plain"]["in_cellar"], rows["plain"]["source_differs"]) == (False, False)
+    assert rows["same"]["source_path"] == str(cellar_path(env, "claude", "same"))
+    assert rows["plain"]["source_path"] == str(folder / "plain.md")
+
+
+def test_server_serves_an_unrecorded_hand_edit(env):
+    cellar_world(env)
+    cellar_path(env, "claude", "same").write_text(
+        claude_text("same", "Edited by hand.", "Hand body.\n"), encoding="utf-8"
+    )
+    result = call(env, "get_agent", name="same")
+    assert result["instructions"] == "Hand body.\n"
+    assert len(cellar_versions(env, "claude", "same")) == 1

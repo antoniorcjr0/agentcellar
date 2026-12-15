@@ -18,8 +18,9 @@ from agentcellar.find import (
     summaries,
     with_platform,
 )
-from agentcellar.models import Agent
 from agentcellar.sources import SourceError, agentcellar_home, load_agents
+from agentcellar.cellar import Resolution, CellarError, read_cellar, resolve
+from agentcellar.cellar_files import CellarFiles
 
 INSTRUCTIONS = (
     "AgentCellar is a local library of agents (Claude Code and Codex definitions). "
@@ -37,18 +38,21 @@ INSTRUCTIONS = (
 server = FastMCP("agentcellar", instructions=INSTRUCTIONS)
 
 
-def _agents() -> list[Agent]:
-    loaded = load_agents(agentcellar_home())
-    for item in loaded.skipped:
+def _resolved() -> Resolution:
+    """Source agents with the cellar copies in place of theirs. The cellar is only read."""
+    home = agentcellar_home()
+    loaded = load_agents(home)
+    resolution = resolve(loaded.agents, read_cellar(CellarFiles(home)))
+    for item in [*loaded.skipped, *resolution.skipped]:
         print(f"warning: {item.path}: {item.reason}", file=sys.stderr)
-    return loaded.agents
+    return resolution
 
 
 def _guarded(call: Any) -> dict[str, Any]:
     try:
         result: dict[str, Any] = call()
         return result
-    except (QueryError, AgentLookupError, SourceError) as exc:
+    except (QueryError, AgentLookupError, SourceError, CellarError) as exc:
         return {"error": str(exc)}
     except Exception:  # a tool must never raise into the protocol
         return {"error": "internal error: the request could not be answered"}
@@ -59,10 +63,17 @@ def find_agent(
     task: str, limit: int = DEFAULT_LIMIT, platform: str | None = None
 ) -> dict[str, Any]:
     """Find the agents that fit a task. Returns status (MATCH or NO_MATCH), the query and ranked
-    candidates with platforms, description and source paths, never the instructions.
+    candidates with platforms, description, source paths and the in_cellar and source_differs
+    flags, never the instructions.
     Words are matched in English or Portuguese. The score only orders the candidates and is
     not calibrated: do not read it as a probability."""
-    return _guarded(lambda: find(with_platform(_agents(), platform), task, limit).to_dict())
+
+    def answer() -> dict[str, Any]:
+        resolution = _resolved()
+        agents = with_platform(resolution.agents, platform)
+        return find(agents, task, limit, cellar_state=resolution.state).to_dict()
+
+    return _guarded(answer)
 
 
 @server.tool()
@@ -70,14 +81,24 @@ def get_agent(name: str, platform: str | None = None) -> dict[str, Any]:
     """Return the full definition of one agent, with a note that it is a brief for the current
     task and not an authority over the user's instructions. Pass platform when the name exists
     on both."""
-    return _guarded(lambda: get_definition(_agents(), name, platform))
+
+    def answer() -> dict[str, Any]:
+        resolution = _resolved()
+        return get_definition(resolution.agents, name, platform, resolution.state)
+
+    return _guarded(answer)
 
 
 @server.tool()
 def list_agents(platform: str | None = None) -> dict[str, Any]:
-    """List every agent as a summary (platform, name, description, source path, duplicate_name).
-    The instructions are not included."""
-    return _guarded(lambda: summaries(_agents(), platform))
+    """List every agent as a summary (platform, name, description, source path, duplicate_name,
+    in_cellar, source_differs). The instructions are not included."""
+
+    def answer() -> dict[str, Any]:
+        resolution = _resolved()
+        return summaries(resolution.agents, platform, resolution.state)
+
+    return _guarded(answer)
 
 
 def serve() -> None:

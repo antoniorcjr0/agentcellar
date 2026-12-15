@@ -14,7 +14,9 @@
         "<root>/codex/writer.toml"
       ],
       "rank": 1,
-      "score": 1.9602
+      "score": 1.9602,
+      "in_cellar": false,
+      "source_differs": false
     }
   ]
 }

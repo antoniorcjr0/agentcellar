@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from agentcellar.find import (
@@ -8,7 +10,7 @@ from agentcellar.find import (
     summaries,
 )
 from agentcellar.retrieval import tokenize
-from conftest import make_agent
+from conftest import claude_text, codex_text, make_agent, make_folder, cellar_path, cellar_world
 
 AGENTS = [
     make_agent("code-reviewer", "Reviews pull requests.", "Check the diff and the tests."),
@@ -72,7 +74,16 @@ def test_limit_default_and_bounds():
 
 def test_candidate_keys_are_exactly_the_documented_ones():
     candidate = find(AGENTS, "poems").to_dict()["candidates"][0]
-    assert set(candidate) == {"name", "platforms", "description", "source_paths", "rank", "score"}
+    assert set(candidate) == {
+        "name",
+        "platforms",
+        "description",
+        "source_paths",
+        "rank",
+        "score",
+        "in_cellar",
+        "source_differs",
+    }
 
 
 def test_score_is_rounded_to_four_places():
@@ -133,6 +144,8 @@ def test_get_definition_has_note_and_metadata():
         "instructions",
         "source_path",
         "metadata",
+        "in_cellar",
+        "source_differs",
         "note",
     }
     assert definition["instructions"] == "Body."
@@ -156,4 +169,55 @@ def test_get_definition_errors():
 def test_summaries_have_no_instructions():
     rows = summaries(AGENTS)["agents"]
     assert len(rows) == 3
-    assert set(rows[0]) == {"platform", "name", "description", "source_path", "duplicate_name"}
+    assert set(rows[0]) == {
+        "platform",
+        "name",
+        "description",
+        "source_path",
+        "duplicate_name",
+        "in_cellar",
+        "source_differs",
+    }
+
+
+def test_find_resolves_cellared_agents(env):
+    folder = cellar_world(env)
+    code, out, err = env.run("find", "alpha beta gamma", "--json")
+    assert code == 0
+    found = {c["name"]: c for c in json.loads(out)["candidates"]}
+    assert sorted(found) == ["changed", "plain", "same"]
+    assert found["same"]["in_cellar"] is True
+    assert found["same"]["source_differs"] is False
+    assert found["changed"]["in_cellar"] is True
+    assert found["changed"]["source_differs"] is True
+    assert found["plain"]["in_cellar"] is False
+    assert found["plain"]["source_differs"] is False
+    for name in ("same", "changed"):
+        assert found[name]["source_paths"] == [str(cellar_path(env, "claude", name))]
+    assert found["plain"]["source_paths"] == [str(folder / "plain.md")]
+    # The cellar copy is searched, not the source copy that was edited later.
+    assert json.loads(env.run("find", "edited later", "--json")[1])["status"] == "NO_MATCH"
+    table = env.run("find", "alpha beta gamma")[1].splitlines()
+    assert table[1].split()[-1] == "CELLAR"
+    assert "yes (source differs)" in next(line for line in table if " changed " in line)
+
+
+def test_find_candidate_is_in_cellar_when_any_agent_behind_it_is(env):
+    claude = make_folder(env.root / "claude", {"a.md": claude_text("twin", "Does twin work.")})
+    codex = make_folder(env.root / "codex", {"a.toml": codex_text("twin", "Does twin work.")})
+    env.run("sources", "add", str(claude))
+    env.run("sources", "add", str(codex))
+    env.run("adopt", "twin", "--platform", "claude")
+    (claude / "a.md").write_text(claude_text("twin", "Does twin work, edited."), encoding="utf-8")
+    (candidate,) = json.loads(env.run("find", "twin", "--json")[1])["candidates"]
+    assert candidate["platforms"] == ["claude", "codex"]
+    assert candidate["in_cellar"] is True
+    assert candidate["source_differs"] is True
+
+
+def test_find_works_when_only_the_cellar_has_the_agent(env):
+    folder = cellar_world(env)
+    env.run("sources", "remove", str(folder))
+    code, out, err = env.run("find", "alpha", "--json")
+    assert code == 0
+    assert [c["name"] for c in json.loads(out)["candidates"]] == ["same"]

@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 Platform = Literal["claude", "codex"]
 PLATFORMS: tuple[Platform, ...] = ("claude", "codex")
+# (platform, name) of every agent in the cellar, mapped to "a source copy differs".
+CellarState = Mapping[tuple[str, str], bool]
 
 
 class AgentParseError(Exception):

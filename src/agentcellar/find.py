@@ -10,7 +10,7 @@ from datetime import date, datetime, time
 from typing import Any
 
 from agentcellar.listing import build_listing
-from agentcellar.models import PLATFORMS, Agent
+from agentcellar.models import PLATFORMS, Agent, CellarState
 from agentcellar.retrieval import Bm25Retriever, Retriever, tokenize
 
 DEFAULT_LIMIT = 5
@@ -44,6 +44,8 @@ class Candidate:
     source_paths: tuple[str, ...]
     rank: int
     score: float
+    in_cellar: bool = False
+    source_differs: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -53,6 +55,8 @@ class Candidate:
             "source_paths": list(self.source_paths),
             "rank": self.rank,
             "score": self.score,
+            "in_cellar": self.in_cellar,
+            "source_differs": self.source_differs,
         }
 
 
@@ -87,6 +91,7 @@ def find(
     query: str,
     limit: int = DEFAULT_LIMIT,
     retriever_factory: RetrieverFactory = Bm25Retriever,
+    cellar_state: CellarState | None = None,
 ) -> FindResult:
     limit = check_limit(limit)
     if not query.strip():
@@ -113,6 +118,7 @@ def find(
         agent = ordered[index]
         best.setdefault(agent.name, (round(score, SCORE_DIGITS), agent))
 
+    state = cellar_state or {}
     ranked = sorted(
         best.items(), key=lambda item: (-item[1][0], by_name[item[0]][0].platform, item[0])
     )
@@ -124,6 +130,8 @@ def find(
             source_paths=tuple(sorted(a.source_path for a in by_name[name])),
             rank=rank,
             score=score,
+            in_cellar=any((a.platform, a.name) in state for a in by_name[name]),
+            source_differs=any(state.get((a.platform, a.name), False) for a in by_name[name]),
         )
         for rank, (name, (score, agent)) in enumerate(ranked[:limit], start=1)
     )
@@ -144,7 +152,10 @@ def _json_value(value: Any) -> Any:
 
 
 def get_definition(
-    agents: Iterable[Agent], name: str, platform: str | None = None
+    agents: Iterable[Agent],
+    name: str,
+    platform: str | None = None,
+    cellar_state: CellarState | None = None,
 ) -> dict[str, Any]:
     matches = [a for a in with_platform(agents, platform) if a.name == name]
     if not matches:
@@ -159,6 +170,7 @@ def get_definition(
             options = f"it is defined more than once: {paths}. Resolve the duplicate"
         raise AgentLookupError(f"the name {name!r} is ambiguous: {options}")
     agent = matches[0]
+    state = cellar_state or {}
     metadata = {k: _json_value(v) for k, v in agent.native.items() if k not in _OWN_FIELDS}
     return {
         "platform": agent.platform,
@@ -167,12 +179,16 @@ def get_definition(
         "instructions": agent.instructions,
         "source_path": agent.source_path,
         "metadata": metadata,
+        "in_cellar": (agent.platform, agent.name) in state,
+        "source_differs": state.get((agent.platform, agent.name), False),
         "note": DEFINITION_NOTE,
     }
 
 
-def summaries(agents: Iterable[Agent], platform: str | None = None) -> dict[str, Any]:
-    listing = build_listing(with_platform(agents, platform), [])
+def summaries(
+    agents: Iterable[Agent], platform: str | None = None, cellar_state: CellarState | None = None
+) -> dict[str, Any]:
+    listing = build_listing(with_platform(agents, platform), [], cellar_state)
     return {
         "agents": [
             {
@@ -181,6 +197,8 @@ def summaries(agents: Iterable[Agent], platform: str | None = None) -> dict[str,
                 "description": r.agent.description,
                 "source_path": r.agent.source_path,
                 "duplicate_name": r.duplicate_name,
+                "in_cellar": r.in_cellar,
+                "source_differs": r.source_differs,
             }
             for r in listing.rows
         ]

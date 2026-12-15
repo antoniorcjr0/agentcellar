@@ -6,7 +6,14 @@ import pytest
 
 from agentcellar import sources
 from agentcellar.models import Skipped
-from conftest import claude_text, codex_text, make_folder, unsafe_claude_text
+from conftest import (
+    claude_text,
+    codex_text,
+    make_folder,
+    unsafe_claude_text,
+    cellar_path,
+    cellar_world,
+)
 
 GOLDEN = Path(__file__).parent / "golden" / "list.json"
 LONG_TEXT = ("word " * 30).strip() + "\nsecond line"
@@ -49,7 +56,14 @@ def test_lists_both_platforms_in_one_table(env):
     world(env)
     code, out, err = env.run("list")
     assert code == 0
-    assert out.splitlines()[0].split() == ["PLATFORM", "NAME", "DESCRIPTION", "SOURCE", "NOTE"]
+    assert out.splitlines()[0].split() == [
+        "PLATFORM",
+        "NAME",
+        "DESCRIPTION",
+        "SOURCE",
+        "CELLAR",
+        "NOTE",
+    ]
     rows = [line.split()[:2] for line in out.splitlines()[1:6]]
     assert ["claude", "alpha"] in rows
     assert ["codex", "planner"] in rows
@@ -238,3 +252,59 @@ def test_json_output_matches_golden_file(env):
 def test_json_output_is_identical_across_runs(env):
     world(env)
     assert env.run("list", "--json")[1] == env.run("list", "--json")[1]
+
+
+def test_list_resolves_cellared_agents(env):
+    folder = cellar_world(env)
+    data = json.loads(env.run("list", "--json")[1])
+    rows = {a["name"]: a for a in data["agents"]}
+    assert sorted(rows) == ["changed", "plain", "same"]
+    assert len(data["agents"]) == 3
+    for name in ("same", "changed"):
+        assert rows[name]["in_cellar"] is True
+        assert rows[name]["source_path"] == str(cellar_path(env, "claude", name))
+    assert rows["same"]["source_differs"] is False
+    assert rows["changed"]["source_differs"] is True
+    assert rows["changed"]["description"] == "Handles beta work."
+    assert rows["plain"]["in_cellar"] is False
+    assert rows["plain"]["source_differs"] is False
+    assert rows["plain"]["source_path"] == str(folder / "plain.md")
+    table = env.run("list")[1].splitlines()
+    assert next(line for line in table if " same " in line).split()[-1] == "yes"
+    assert "yes (source differs)" in next(line for line in table if " changed " in line)
+    assert next(line for line in table if " plain " in line).split()[-1] == "no"
+    # The filters apply to the cellar agents too.
+    assert len(json.loads(env.run("list", "--platform", "codex", "--json")[1])["agents"]) == 0
+    by_source = json.loads(env.run("list", "--source", str(folder), "--json")[1])["agents"]
+    assert {a["name"]: a["in_cellar"] for a in by_source} == {
+        "same": True,
+        "changed": True,
+        "plain": False,
+    }
+
+
+def test_list_source_filter_leaves_out_cellared_agents_the_source_does_not_hold(env):
+    cellar_world(env)
+    other = make_folder(env.root / "other", {"o.md": claude_text("other")})
+    env.run("sources", "add", str(other))
+    data = json.loads(env.run("list", "--source", str(other), "--json")[1])
+    assert [a["name"] for a in data["agents"]] == ["other"]
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [("no frontmatter at all\n", "no frontmatter"), (claude_text("renamed"), "'renamed'")],
+)
+def test_unreadable_cellar_file_is_skipped_and_masks_source(env, text, reason):
+    folder = cellar_world(env)
+    cellar_path(env, "claude", "same").write_text(text, encoding="utf-8")
+    code, out, err = env.run("list", "--json")
+    assert code == 0
+    assert "recorded a hand edit of claude same" in err
+    data = json.loads(out)
+    assert sorted(a["name"] for a in data["agents"]) == ["changed", "plain"]
+    (skipped,) = data["skipped"]
+    assert skipped["path"] == str(cellar_path(env, "claude", "same"))
+    assert reason in skipped["reason"]
+    assert str(folder / "same.md") not in out
+    assert data["summary"]["skipped"] == 1
