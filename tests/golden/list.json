@@ -1,0 +1,86 @@
+{
+  "agents": [
+    {
+      "platform": "claude",
+      "name": "alpha",
+      "description": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\nsecond line",
+      "source_path": "<root>/claude/alpha.md",
+      "duplicate_name": false
+    },
+    {
+      "platform": "claude",
+      "name": "shared",
+      "description": "Same name, claude side.",
+      "source_path": "<root>/claude/shared.md",
+      "duplicate_name": true
+    },
+    {
+      "platform": "claude",
+      "name": "zeta",
+      "description": "Last one.",
+      "source_path": "<root>/claude/zeta.md",
+      "duplicate_name": false
+    },
+    {
+      "platform": "codex",
+      "name": "planner",
+      "description": "Plans.",
+      "source_path": "<root>/codex/planner.toml",
+      "duplicate_name": false
+    },
+    {
+      "platform": "codex",
+      "name": "shared",
+      "description": "Same name, codex side.",
+      "source_path": "<root>/codex/other-file-name.toml",
+      "duplicate_name": true
+    }
+  ],
+  "skipped": [
+    {
+      "path": "<root>/claude/bad-utf8.md",
+      "reason": "not valid UTF-8: invalid start byte"
+    },
+    {
+      "path": "<root>/claude/bad-yaml.md",
+      "reason": "invalid YAML frontmatter: expected ',' or ']', but got '<stream end>'"
+    },
+    {
+      "path": "<root>/claude/empty-frontmatter.md",
+      "reason": "empty frontmatter"
+    },
+    {
+      "path": "<root>/claude/no-frontmatter.md",
+      "reason": "no frontmatter: the file does not start with '---'"
+    },
+    {
+      "path": "<root>/claude/no-name.md",
+      "reason": "missing required key 'name'"
+    },
+    {
+      "path": "<root>/claude/not-a-mapping.md",
+      "reason": "frontmatter is not a mapping of keys to values"
+    },
+    {
+      "path": "<root>/claude/unclosed.md",
+      "reason": "unclosed frontmatter: no closing '---' line"
+    },
+    {
+      "path": "<root>/codex/bad-toml.toml",
+      "reason": "invalid TOML: Invalid value (at end of document)"
+    },
+    {
+      "path": "<root>/codex/no-instructions.toml",
+      "reason": "missing required key 'developer_instructions'"
+    },
+    {
+      "path": "<root>/codex/wrong-type.toml",
+      "reason": "required key 'name' must be a string"
+    }
+  ],
+  "summary": {
+    "claude": 3,
+    "codex": 2,
+    "skipped": 10
+  }
+}

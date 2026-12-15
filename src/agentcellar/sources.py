@@ -1,0 +1,127 @@
+"""Registered sources: the configuration file in the AgentCellar home and the folder scan.
+
+Source folders are only ever read. The only thing written here is the configuration file.
+"""
+
+import json
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from agentcellar.claude_reader import read_claude_agent
+from agentcellar.codex_reader import read_codex_agent
+from agentcellar.models import PLATFORMS, Agent, AgentParseError, Platform, Skipped
+
+CONFIG_NAME = "sources.json"
+MISSING_FOLDER_REASON = "source folder not found"
+
+# One entry per platform: the file extension it uses and the reader for it.
+READERS: dict[Platform, tuple[str, Callable[[bytes, str], Agent]]] = {
+    "claude": (".md", read_claude_agent),
+    "codex": (".toml", read_codex_agent),
+}
+
+
+class SourceError(Exception):
+    """A user-facing problem with a source or the configuration."""
+
+
+@dataclass(frozen=True)
+class Source:
+    path: str
+    platform: Platform
+
+
+def agentcellar_home() -> Path:
+    override = os.environ.get("AGENTCELLAR_HOME")
+    return Path(override) if override else Path.home() / ".agentcellar"
+
+
+def normalize(path: str | Path) -> Path:
+    return Path(path).expanduser().resolve()
+
+
+def load_sources(home: Path) -> list[Source]:
+    """Create the home if needed and read the configuration. A corrupt file is never replaced."""
+    home.mkdir(parents=True, exist_ok=True)
+    config = home / CONFIG_NAME
+    if not config.exists():
+        return []
+    try:
+        entries = json.loads(config.read_text(encoding="utf-8"))["sources"]
+        sources = [Source(str(e["path"]), e["platform"]) for e in entries]
+        if any(s.platform not in PLATFORMS for s in sources):
+            raise ValueError("unknown platform")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise SourceError(f"cannot read the configuration file {config}: {exc}") from exc
+    return sources
+
+
+def _save(home: Path, sources: list[Source]) -> None:
+    entries = [{"path": s.path, "platform": s.platform} for s in sources]
+    text = json.dumps({"sources": entries}, indent=2, ensure_ascii=False) + "\n"
+    (home / CONFIG_NAME).write_text(text, encoding="utf-8")
+
+
+def detect_platform(directory: Path) -> Platform:
+    found = [
+        platform
+        for platform, (suffix, _) in READERS.items()
+        if any(p.suffix == suffix and p.is_file() for p in directory.iterdir())
+    ]
+    if not found:
+        raise SourceError(
+            f"{directory} has no .md or .toml files, so its platform cannot be detected: "
+            "pass --platform"
+        )
+    if len(found) > 1:
+        raise SourceError(
+            f"{directory} holds both .md and .toml files: add them separately or pass --platform"
+        )
+    return found[0]
+
+
+def add_source(home: Path, path: str, platform: Platform | None) -> Source:
+    sources = load_sources(home)
+    directory = normalize(path)
+    if not directory.exists():
+        raise SourceError(f"{directory} does not exist")
+    if not directory.is_dir():
+        raise SourceError(f"{directory} is not a directory")
+    if any(s.path == str(directory) for s in sources):
+        raise SourceError(f"{directory} is already registered")
+    source = Source(str(directory), platform or detect_platform(directory))
+    _save(home, [*sources, source])
+    return source
+
+
+def remove_source(home: Path, path: str) -> None:
+    sources = load_sources(home)
+    target = str(normalize(path))
+    kept = [s for s in sources if s.path != target]
+    if len(kept) == len(sources):
+        raise SourceError(f"{target} is not a registered source")
+    _save(home, kept)
+
+
+def scan_source(source: Source) -> tuple[list[Agent], list[Skipped]]:
+    """Read the top-level agent files of one source. Bad files become skip records."""
+    suffix, reader = READERS[source.platform]
+    directory = Path(source.path)
+    if not directory.is_dir():
+        return [], [Skipped(source.path, MISSING_FOLDER_REASON)]
+    agents: list[Agent] = []
+    skipped: list[Skipped] = []
+    try:
+        files = sorted(p for p in directory.iterdir() if p.suffix == suffix and p.is_file())
+    except OSError as exc:
+        return [], [Skipped(source.path, f"cannot read the folder: {exc.strerror or exc}")]
+    for file in files:
+        try:
+            agents.append(reader(file.read_bytes(), str(file)))
+        except AgentParseError as exc:
+            skipped.append(Skipped(str(file), str(exc)))
+        except OSError as exc:
+            skipped.append(Skipped(str(file), f"cannot read the file: {exc.strerror or exc}"))
+    return agents, skipped

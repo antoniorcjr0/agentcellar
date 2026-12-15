@@ -28,6 +28,6 @@ def build_listing(agents: Iterable[Agent], skipped: Iterable[Skipped]) -> Listin
 
 def summary_counts(listing: Listing) -> dict[str, int]:
     per_platform = Counter(row.agent.platform for row in listing.rows)
-    counts = {platform: per_platform[platform] for platform in PLATFORMS}
+    counts: dict[str, int] = {platform: per_platform[platform] for platform in PLATFORMS}
     counts["skipped"] = len(listing.skipped)
     return counts
