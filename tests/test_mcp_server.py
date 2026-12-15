@@ -153,6 +153,21 @@ def test_two_servers_at_once(env):
     assert [a["status"] for a in answers] == ["MATCH", "MATCH"]
 
 
+def test_invalid_argument_type_is_a_tool_error(env):
+    register(env)
+
+    async def run():
+        async with open_session(env.cellar) as (session, _):
+            bad = await session.call_tool("find_agent", {"task": "x", "limit": "abc"})
+            good = await session.call_tool("find_agent", {"task": "review pull requests"})
+            return bad, good
+
+    bad, good = asyncio.run(run())
+    assert bad.isError is True
+    assert good.isError is False
+    assert payload(good)["status"] == "MATCH"
+
+
 def test_instructions_under_2048_characters(env):
     async def run():
         async with open_session(env.cellar) as (_, init):
