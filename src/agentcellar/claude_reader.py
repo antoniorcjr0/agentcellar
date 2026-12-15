@@ -46,6 +46,8 @@ def read_claude_agent(data: bytes, path: str) -> Agent:
     frontmatter, body = _split_frontmatter(text)
     try:
         native: Any = yaml.safe_load(frontmatter)
+    except RecursionError as exc:  # the parser is recursive
+        raise AgentParseError("invalid YAML frontmatter: too deeply nested") from exc
     except Exception as exc:  # PyYAML raises YAMLError, but also ValueError and others on odd input
         problem = getattr(exc, "problem", None) or str(exc)
         raise AgentParseError(f"invalid YAML frontmatter: {problem}") from exc

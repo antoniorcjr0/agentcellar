@@ -52,5 +52,10 @@ def test_invalid_utf8_is_reported():
         read_codex_agent(b"name = \xff", "a.toml")
 
 
+def test_deeply_nested_toml_is_reported():
+    with pytest.raises(AgentParseError, match="too deeply nested"):
+        read("x = " + "[" * 5000 + "]" * 5000)
+
+
 def test_name_key_wins_over_filename():
     assert read(VALID, "/x/other-name.toml").name == "planner"

@@ -17,6 +17,8 @@ def read_codex_agent(data: bytes, path: str) -> Agent:
         native = tomllib.loads(text.removeprefix("﻿"))
     except tomllib.TOMLDecodeError as exc:
         raise AgentParseError(f"invalid TOML: {exc}") from exc
+    except RecursionError as exc:  # valid but hostile nesting; the parser is recursive
+        raise AgentParseError("invalid TOML: too deeply nested") from exc
     for key in _REQUIRED:
         if key not in native:
             raise AgentParseError(f"missing required key '{key}'")
