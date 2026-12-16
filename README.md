@@ -47,13 +47,19 @@ flowchart LR
 
 ## Quick start
 
-AgentCellar is not on PyPI yet, and the package name is provisional. Install it from source with [`uv`](https://docs.astral.sh/uv/) and Python 3.11 or newer:
+AgentCellar is not on PyPI yet. Install it straight from GitHub with [`uv`](https://docs.astral.sh/uv/) and Python 3.11 or newer, with no clone:
 
 ```bash
-git clone https://github.com/antoniorcjr0/agentcellar.git
-cd agentcellar
-uv tool install .
+uv tool install git+https://github.com/antoniorcjr0/agentcellar
 ```
+
+To try it once without installing anything, run any command through `uvx`:
+
+```bash
+uvx --from git+https://github.com/antoniorcjr0/agentcellar agentcellar --version
+```
+
+To work on the code instead, clone the repository and run `uv sync` (see [Contributing](#contributing)).
 
 Then point it at a folder of agents. Registering never changes the folder:
 
