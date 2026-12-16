@@ -26,6 +26,27 @@ def tokenize(text: str) -> list[str]:
     return [t for t in _TOKEN.findall(folded) if t not in STOP_WORDS]
 
 
+EXPLAINED_FIELDS = ("name", "description", "instructions")
+
+
+def explain(
+    query_tokens: Sequence[str], fields: Mapping[str, str]
+) -> list[tuple[str, tuple[str, ...]]]:
+    """Per field, the query tokens that occur there as whole tokens, in query order.
+
+    It uses `tokenize` and no stemming, so it agrees with what `Bm25Retriever` scores. A field
+    with no match is left out.
+    """
+    wanted = list(dict.fromkeys(query_tokens))
+    result = []
+    for field in EXPLAINED_FIELDS:
+        present = set(tokenize(fields.get(field, "")))
+        found = tuple(t for t in wanted if t in present)
+        if found:
+            result.append((field, found))
+    return result
+
+
 class Retriever(Protocol):
     def search(self, query_tokens: Sequence[str], limit: int) -> list[tuple[int, float]]:
         """Return (document index, score) for documents with a score above 0, best first."""

@@ -1,60 +1,43 @@
-"""Read-only web page on loopback (ADR 0011): the agents, their versions and the pairs.
+"""Read-only web page on loopback (ADR 0011, 0013): the server, the routes and the headers.
 
-Only GET and HEAD are served. The cellar is read with `CellarFiles` and `read_cellar`, never with
-the lock, so nothing here repairs, records or writes. Every value that reaches a page is
-untrusted and goes through `esc`.
+Only GET and HEAD are served. The pages are in `ui_pages.py` and read the cellar without the lock,
+so nothing here repairs, records or writes. The page runs no other program.
 """
 
-import html
-import json
-import re
-import shlex
 import sys
 import traceback
 import unicodedata
 import webbrowser
-from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
-from string import Template
 from typing import cast
-from urllib.parse import parse_qsl, quote, unquote
+from urllib.parse import parse_qsl, unquote
 
-from agentcellar.cellar import (
-    CellarEntry,
-    DamagedRecord,
-    Resolution,
-    Version,
-    cellar_key,
-    read_cellar,
-    resolve,
-)
-from agentcellar.cellar_files import CellarFiles
-from agentcellar.find import MAX_LIMIT, QueryError, find
-from agentcellar.listing import Row, build_listing, summary_counts
-from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
-from agentcellar.replica_files import read_manifest
-from agentcellar.replicate import ManifestEntry, ReplicationError, unpaired
-from agentcellar.sources import (
-    Loaded,
-    Source,
-    SourceError,
-    agentcellar_home,
-    load_agents,
-    load_sources,
+from agentcellar.models import PLATFORMS, Platform
+from agentcellar.sources import agentcellar_home
+from agentcellar.ui_html import Html, Page, element, layout, link, page
+from agentcellar.ui_pages import (
+    MAX_QUERY,
+    Query,
+    Reject,
+    View,
+    detail_page,
+    diff_page,
+    list_page,
+    load_view,
+    pairs_page,
+    preview_page,
+    setup_page,
+    status_page,
+    version_page,
 )
 
 HOST = "127.0.0.1"
 MAX_PATH_BYTES = 2048
 MAX_NAME = 256
-MAX_QUERY = 500
-DESCRIPTION_WIDTH = 120
-VERSION_DIGITS = 9
-OTHER = {"claude": "codex", "codex": "claude"}
-SCORE_NOTE = "The rank only orders the candidates. The score is not a probability."
 SECURITY_HEADERS = (
     ("Content-Security-Policy", "default-src 'self'"),
     ("X-Content-Type-Options", "nosniff"),
@@ -63,115 +46,16 @@ SECURITY_HEADERS = (
 )
 HTML_TYPE = "text/html; charset=utf-8"
 CSS_TYPE = "text/css; charset=utf-8"
+PNG_TYPE = "image/png"
+PNG_CACHE = "public, max-age=3600"  # ADR 0013 D4; pages and CSS stay no-store
+ASSETS = {
+    "style.css": CSS_TYPE,
+    "logo-light.png": PNG_TYPE,
+    "logo-dark.png": PNG_TYPE,
+    "icon.png": PNG_TYPE,
+}
 
 Response = tuple[int, str, bytes]
-
-
-# -- escaping -------------------------------------------------------------------------------
-
-
-class Html(str):
-    """Markup built here from escaped values. Agent text is never an `Html`."""
-
-
-def esc(value: object) -> Html:
-    """The one way a value enters a page: control characters replaced, then HTML-escaped."""
-    if isinstance(value, Html):
-        return value
-    text = "".join(
-        " " if unicodedata.category(c) == "Cc" and c not in "\n\r\t" else c for c in str(value)
-    )
-    return Html(html.escape(text, quote=True))
-
-
-def element(tag: str, /, *content: object, **attributes: object) -> Html:
-    pairs = "".join(f' {"class" if k == "cls" else k}="{esc(v)}"' for k, v in attributes.items())
-    return Html(f"<{tag}{pairs}>{''.join(esc(c) for c in content)}</{tag}>")
-
-
-def void(tag: str, /, **attributes: object) -> Html:
-    pairs = "".join(f' {k}="{esc(v)}"' for k, v in attributes.items())
-    return Html(f"<{tag}{pairs}>")
-
-
-def fill(template: Template, **values: object) -> Html:
-    return Html(template.substitute({k: esc(v) for k, v in values.items()}))
-
-
-def link(url: str, text: object) -> Html:
-    return element("a", text, href=url)
-
-
-def join(parts: list[Html]) -> Html:
-    return Html("".join(parts))
-
-
-LAYOUT = Template(
-    """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$title - AgentCellar</title>
-<link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-<header>
-<span class="brand">AgentCellar</span>
-<nav><a href="/">Agents</a> <a href="/pairs">Pairs</a></nav>
-</header>
-<main>
-$body
-</main>
-<footer>Read-only view of the agents on this machine. It changes nothing.</footer>
-</body>
-</html>
-"""
-)
-
-
-def page(title: str, *body: Html) -> Html:
-    return fill(LAYOUT, title=title, body=join(list(body)))
-
-
-def table(headers: tuple[str, ...], rows: list[list[object]]) -> Html:
-    head = element("tr", *[element("th", h, scope="col") for h in headers])
-    lines = [element("tr", *[element("td", cell) for cell in row]) for row in rows]
-    inner = element("table", element("thead", head), element("tbody", *lines))
-    return element("div", inner, cls="scroll", tabindex="0")
-
-
-def badge(platform: str) -> Html:
-    return element("span", platform, cls=f"badge {platform}")
-
-
-def short(text: str) -> str:
-    return text if len(text) <= DESCRIPTION_WIDTH else text[: DESCRIPTION_WIDTH - 1] + "…"
-
-
-def agent_url(platform: str, name: str) -> str:
-    return f"/agent/{platform}/{quote(name, safe='')}"
-
-
-def agent_link(platform: str, name: str) -> Html:
-    return link(agent_url(platform, name), name)
-
-
-# -- request parsing ------------------------------------------------------------------------
-
-
-class Reject(Exception):
-    def __init__(self, status: int, message: str = ""):
-        super().__init__(message)
-        self.status = status
-        self.message = message
-
-
-@dataclass(frozen=True)
-class Query:
-    platform: str = ""
-    cellar: str = ""
-    q: str = ""
 
 
 def parse_query(text: str) -> Query:
@@ -184,7 +68,13 @@ def parse_query(text: str) -> Query:
         if key in found:
             raise Reject(400, f"the parameter {key!r} is repeated")
         found[key] = value
-    query = Query(found.get("platform", ""), found.get("cellar", ""), found.get("q", ""))
+    query = Query(
+        found.get("platform", ""),
+        found.get("cellar", ""),
+        found.get("q", ""),
+        found.get("from", ""),
+        found.get("to", ""),
+    )
     if query.platform not in ("", *PLATFORMS):
         raise Reject(400, "platform must be claude or codex")
     if query.cellar not in ("", "only", "not"):
@@ -214,446 +104,69 @@ def split_target(target: str) -> tuple[list[str], Query]:
     return segments, query
 
 
-# -- what is read ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class View:
-    store: CellarFiles
-    registered: list[tuple[Source, int]]
-    nothing_registered: bool
-    loaded: list[Agent]  # the source copies
-    entries: list[CellarEntry]
-    resolution: Resolution
-    skipped: list[Skipped]
-    problems: list[str]
-
-
-def load_view(home: Path) -> View:
-    """Read sources and cellar now. A missing home is an empty state: nothing is created."""
-    store = CellarFiles(home)
-    if not home.is_dir():
-        return View(store, [], True, [], [], resolve([], []), [], [])
-    problems: list[str] = []
-    try:
-        loaded = load_agents(home)
-        sources = load_sources(home)
-    except SourceError as exc:
-        problems.append(str(exc))
-        loaded, sources = Loaded(True, [], []), []
-    entries = read_cellar(store)
-    resolution = resolve(loaded.agents, entries)
-    counts = Counter((a.platform, Path(a.source_path).parent) for a in loaded.agents)
-    registered = [(s, counts[(s.platform, Path(s.path))]) for s in sources]
-    skipped = [*loaded.skipped, *resolution.skipped]
-    return View(
-        store,
-        registered,
-        loaded.nothing_registered,
-        loaded.agents,
-        entries,
-        resolution,
-        skipped,
-        problems,
-    )
-
-
-# -- pages ----------------------------------------------------------------------------------
-
-
-def cellar_mark(in_cellar: bool, differs: bool) -> str:
-    return "no" if not in_cellar else "yes, source differs" if differs else "yes"
-
-
-def select(name: str, label: str, options: tuple[tuple[str, str], ...], current: str) -> Html:
-    items = [
-        element(
-            "option", text, value=value, **({"selected": "selected"} if value == current else {})
-        )
-        for value, text in options
-    ]
-    return element("label", label, element("select", *items, name=name))
-
-
-def search_form(query: Query) -> Html:
-    return element(
-        "form",
-        element(
-            "label",
-            "Find an agent for a task",
-            void("input", type="search", name="q", value=query.q, maxlength=MAX_QUERY),
-        ),
-        select(
-            "platform",
-            "Platform",
-            (("", "any"), ("claude", "Claude"), ("codex", "Codex")),
-            query.platform,
-        ),
-        select(
-            "cellar",
-            "Cellar",
-            (("", "any"), ("only", "in cellar"), ("not", "not in cellar")),
-            query.cellar,
-        ),
-        void("input", type="submit", value="Show"),
-        link("/", "Clear"),
-        method="get",
-        action="/",
-        cls="search",
-    )
-
-
-def summary_line(view: View) -> str:
-    counts = summary_counts(build_listing(view.resolution.agents, view.skipped))
-    total = counts["claude"] + counts["codex"]
-    text = (
-        f"{total} agents: {counts['claude']} Claude, {counts['codex']} Codex; "
-        f"{len(view.resolution.state)} in cellar"
-    )
-    return text + (f"; {counts['skipped']} skipped" if counts["skipped"] else "")
-
-
-def sources_section(view: View) -> Html:
-    if not view.registered:
-        return element("h2", "Sources")
-    rows: list[list[object]] = [[s.path, s.platform, count] for s, count in view.registered]
-    return join([element("h2", "Sources"), table(("Path", "Platform", "Agents found"), rows)])
-
-
-def problems_section(view: View) -> Html:
-    if not view.skipped and not view.problems:
-        return Html("")
-    rows: list[list[object]] = [[p, "configuration"] for p in view.problems]
-    rows += [[s.path, s.reason] for s in view.skipped]
-    return join([element("h2", "Problems"), table(("Item", "Reason"), rows)])
-
-
-def empty_state(view: View) -> Html:
-    if view.nothing_registered:
-        return element(
-            "p",
-            "No sources are registered. Register a folder of agent files with ",
-            element("code", "agentcellar sources add PATH"),
-            ", then reload this page.",
-        )
-    return element("p", "No agents were found in the registered sources.")
-
-
-def keeps(agent_platform: str, in_cellar: bool, query: Query) -> bool:
-    if query.platform and agent_platform != query.platform:
-        return False
-    return not (query.cellar == "only" and not in_cellar or query.cellar == "not" and in_cellar)
-
-
-def rows_table(rows: list[Row]) -> Html:
-    cells: list[list[object]] = [
-        [
-            agent_link(r.agent.platform, r.agent.name),
-            badge(r.agent.platform),
-            short(r.agent.description),
-            "in cellar" if r.in_cellar else "",
-            "source differs" if r.source_differs else "",
-        ]
-        for r in rows
-    ]
-    return table(("Name", "Platform", "Description", "Cellar", "Source"), cells)
-
-
-def search_results(view: View, query: Query) -> Html:
-    state = view.resolution.state
-    agents = [
-        a for a in view.resolution.agents if keeps(a.platform, (a.platform, a.name) in state, query)
-    ]
-    try:
-        result = find(agents, query.q, MAX_LIMIT, cellar_state=state)
-    except QueryError as exc:
-        raise Reject(400, str(exc)) from exc
-    if result.status == "NO_MATCH":
-        return element("p", "No agent matches this task.")
-    cells: list[list[object]] = [
-        [
-            c.rank,
-            c.name,
-            join([link(agent_url(p, c.name), p) for p in c.platforms]),
-            short(c.description),
-            cellar_mark(c.in_cellar, c.source_differs),
-        ]
-        for c in result.candidates
-    ]
-    return join(
-        [
-            element("p", f"{len(result.candidates)} candidate(s) for ", element("q", query.q)),
-            element("p", SCORE_NOTE, cls="muted"),
-            table(("Rank", "Name", "Open on", "Description", "In cellar"), cells),
-        ]
-    )
-
-
-def list_page(view: View, query: Query) -> Html:
-    parts = [
-        element("h1", "Agents"),
-        element("p", summary_line(view)),
-        search_form(query),
-    ]
-    if view.problems:
-        parts.append(element("p", *view.problems, cls="error"))
-    if not view.resolution.agents:
-        parts.append(empty_state(view))
-    elif query.q:
-        parts.append(search_results(view, query))
-    else:
-        listing = build_listing(view.resolution.agents, [], view.resolution.state)
-        rows = [r for r in listing.rows if keeps(r.agent.platform, r.in_cellar, query)]
-        parts.append(rows_table(rows) if rows else element("p", "No agent matches these filters."))
-    parts += [problems_section(view), sources_section(view)]
-    return page("Agents", *parts)
-
-
-def field_value(value: object) -> str:
-    if isinstance(value, str):
-        return value
-    try:
-        return json.dumps(value, default=str, ensure_ascii=False)
-    except (TypeError, ValueError):
-        return str(value)
-
-
-def decode(data: bytes) -> str:
-    return data.decode("utf-8", errors="replace")
-
-
-def versions_section(view: View, entry: CellarEntry) -> Html:
-    try:
-        versions: list[Version] = view.store.versions(entry.platform, cellar_key(entry.name))
-    except DamagedRecord as exc:
-        return element("p", str(exc), cls="error")
-    base = agent_url(entry.platform, entry.name)
-    rows: list[list[object]] = [
-        [link(f"{base}/v/{v.version}", f"version {v.version}"), v.timestamp, v.reason, v.sha256]
-        for v in reversed(versions)
-    ]
-    return join([element("h2", "Versions"), table(("Version", "Time", "Reason", "SHA-256"), rows)])
-
-
-def compare_section(view: View, entry: CellarEntry, copies: list[Agent]) -> Html:
-    first = copies[0]
-    try:
-        cellar_text = decode(
-            view.store.read_version(entry.platform, cellar_key(entry.name), entry.version)
-        )
-    except OSError as exc:
-        cellar_text = f"cannot read the cellar text: {exc.strerror or exc}"
-    try:
-        source_text = decode(Path(first.source_path).read_bytes())
-    except OSError as exc:
-        source_text = f"cannot read the source file: {exc.strerror or exc}"
-    parts = [
-        element("h2", "The source differs from the cellar"),
-        element(
-            "div",
-            element(
-                "section",
-                element("h3", f"Cellar, version {entry.version}"),
-                element("pre", cellar_text),
-            ),
-            element(
-                "section",
-                element("h3", f"Source: {first.source_path}"),
-                element("pre", source_text),
-            ),
-            cls="compare",
-        ),
-    ]
-    if len(copies) > 1:
-        others = ", ".join(a.source_path for a in copies[1:])
-        parts.append(element("p", f"Other source copies that differ: {others}"))
-    return join(parts)
-
-
-def detail_page(view: View, platform: str, name: str) -> Html:
-    key = cellar_key(name)
-    entry = next(
-        (
-            e
-            for e in view.entries
-            if e.platform == platform and (e.key == key if e.damaged else e.name == name)
-        ),
-        None,
-    )
-    agents = sorted(
-        (a for a in view.resolution.agents if a.platform == platform and a.name == name),
-        key=lambda a: a.source_path,
-    )
-    if entry is None and not agents:
-        raise Reject(404)
-    copies = sorted(
-        (a for a in view.loaded if (a.platform, a.name) == (platform, name)),
-        key=lambda a: a.source_path,
-    )
-    parts = [element("h1", name, " ", badge(platform))]
-    if entry is not None and entry.problem:
-        parts.append(element("p", f"This agent cannot be shown: {entry.problem}", cls="error"))
-    agent = agents[0] if agents else None
-    if agent is not None:
-        parts += agent_body(agent, entry, copies)
-        if len(agents) > 1:
-            others = ", ".join(a.source_path for a in agents[1:])
-            parts.append(element("p", f"Also defined in: {others}"))
-    if entry is not None and not entry.damaged:
-        parts.append(versions_section(view, entry))
-        differing = [a for a in copies if a.content_hash != entry.sha256]
-        if entry.agent is not None and differing:
-            parts.append(compare_section(view, entry, differing))
-    return page(name, *parts)
-
-
-def agent_body(agent: Agent, entry: CellarEntry | None, copies: list[Agent]) -> list[Html]:
-    fields: list[list[object]] = [
-        [k, field_value(v)] for k, v in agent.native.items() if k != "developer_instructions"
-    ]
-    where: list[Html] = [
-        element("dt", "Platform"),
-        element("dd", agent.platform),
-        element("dt", "Source path" if entry is None else "Cellar path"),
-        element("dd", agent.source_path),
-    ]
-    if entry is not None:
-        paths = ", ".join(a.source_path for a in copies) or "no source copy found"
-        where += [element("dt", "Source path"), element("dd", paths)]
-    where += [
-        element("dt", "SHA-256"),
-        element("dd", agent.content_hash),
-    ]
-    status = "Not in the cellar." if entry is None else f"In the cellar, version {entry.version}."
-    return [
-        element("p", status),
-        element("h2", "Description"),
-        element("p", agent.description),
-        element("h2", "Settings"),
-        table(("Field", "Value"), fields),
-        element("h2", "Instructions"),
-        element("pre", agent.instructions),
-        element("h2", "Where"),
-        element("dl", *where),
-    ]
-
-
-def version_page(view: View, platform: Platform, name: str, number: str) -> Html:
-    entry = next(
-        (e for e in view.entries if e.platform == platform and e.name == name and not e.damaged),
-        None,
-    )
-    if entry is None or not re.fullmatch(rf"\d{{1,{VERSION_DIGITS}}}", number):
-        raise Reject(404)
-    try:
-        found = {v.version: v for v in view.store.versions(platform, cellar_key(name))}
-    except DamagedRecord as exc:
-        raise Reject(404) from exc
-    version = found.get(int(number))
-    if version is None:
-        raise Reject(404)
-    try:
-        text = decode(view.store.read_version(platform, cellar_key(name), version.version))
-    except OSError as exc:
-        text = f"cannot read this version: {exc.strerror or exc}"
-    return page(
-        f"{name}, version {version.version}",
-        element("h1", name, ", version ", version.version),
-        element("p", link(agent_url(platform, name), "Back to the agent")),
-        element(
-            "dl",
-            element("dt", "Time"),
-            element("dd", version.timestamp),
-            element("dt", "Reason"),
-            element("dd", version.reason),
-            element("dt", "SHA-256"),
-            element("dd", version.sha256),
-        ),
-        element("pre", text),
-    )
-
-
-def pairs_page(view: View) -> Html:
-    parts = [element("h1", "Agents on one platform")]
-    try:
-        manifest: list[ManifestEntry] = read_manifest(view.store.home)
-    except ReplicationError as exc:
-        manifest = []
-        parts.append(element("p", str(exc), cls="error"))
-    lonely = unpaired(view.resolution.agents, manifest, lambda p: Path(p).exists())
-    parts.append(
-        element("p", "Copy a command into a terminal to translate the agent. Nothing runs here.")
-    )
-    if lonely:
-        rows: list[list[object]] = [
-            [
-                badge(platform),
-                agent_link(platform, name),
-                element(
-                    "code", f"agentcellar replicate {shlex.quote(name)} --to {OTHER[platform]}"
-                ),
-            ]
-            for platform, name in lonely
-        ]
-        parts.append(table(("Platform", "Name", "Command"), rows))
-    else:
-        parts.append(element("p", "Every agent exists on both platforms, or has a recorded copy."))
-    parts.append(element("h2", "Recorded replications"))
-    if manifest:
-        links: list[list[object]] = [
-            [e.source_platform, e.source_name, e.path, e.cellar_version, e.time] for e in manifest
-        ]
-        parts.append(table(("From", "Name", "Created file", "Cellar version", "Time"), links))
-    else:
-        parts.append(element("p", "No replication is recorded."))
-    return page("Pairs", *parts)
-
-
 # -- routing --------------------------------------------------------------------------------
 
 
-def error_response(status: int, message: str = "") -> Response:
+def error_response(status: int, message: str = "", home: Path | None = None) -> Response:
     phrase = HTTPStatus(status).phrase
-    body = page(
+    shown = page(
         f"{status} {phrase}",
+        "",
         element("h1", f"{status} {phrase}"),
         element("p", message) if message else Html(""),
         element("p", link("/", "Back to the list")),
     )
-    return status, HTML_TYPE, body.encode("utf-8", "replace")
+    return status, HTML_TYPE, layout(home or agentcellar_home(), shown).encode("utf-8", "replace")
 
 
-def html_response(body: Html) -> Response:
-    return 200, HTML_TYPE, body.encode("utf-8", "replace")
+def html_response(shown: Page, home: Path) -> Response:
+    return 200, HTML_TYPE, layout(home, shown).encode("utf-8", "replace")
+
+
+def asset_response(name: str) -> Response:
+    content_type = ASSETS.get(name)
+    if content_type is None:
+        raise Reject(404)
+    return 200, content_type, resources.files("agentcellar").joinpath("static", name).read_bytes()
 
 
 def dispatch(target: str, home: Path) -> Response:
     segments, query = split_target(target)
-    if segments == ["static", "style.css"]:
-        css = resources.files("agentcellar").joinpath("static", "style.css").read_bytes()
-        return 200, CSS_TYPE, css
+    if segments[:1] == ["static"] and len(segments) == 2:
+        return asset_response(segments[1])
+    pages: dict[str, Callable[[View], Page]] = {
+        "pairs": pairs_page,
+        "status": status_page,
+        "setup": lambda view: setup_page(view, home),
+    }
     if not segments:
-        return html_response(list_page(load_view(home), query))
-    if segments == ["pairs"]:
-        return html_response(pairs_page(load_view(home)))
-    if segments[0] == "agent" and len(segments) in (3, 5) and segments[1] in PLATFORMS:
-        platform = cast(Platform, segments[1])
+        return html_response(list_page(load_view(home), query), home)
+    if len(segments) == 1 and segments[0] in pages:
+        return html_response(pages[segments[0]](load_view(home)), home)
+    if segments[0] == "agent" and len(segments) in (3, 4, 5) and segments[1] in PLATFORMS:
+        platform, name = cast(Platform, segments[1]), segments[2]
+        shape = tuple(segments[3:4])
         if len(segments) == 3:
-            return html_response(detail_page(load_view(home), platform, segments[2]))
-        if segments[3] == "v":
-            return html_response(version_page(load_view(home), platform, segments[2], segments[4]))
+            return html_response(detail_page(load_view(home), platform, name), home)
+        if shape == ("diff",) and len(segments) == 4:
+            return html_response(diff_page(load_view(home), platform, name, query), home)
+        if shape == ("v",) and len(segments) == 5:
+            return html_response(version_page(load_view(home), platform, name, segments[4]), home)
+        if shape == ("to",) and len(segments) == 5:
+            return html_response(preview_page(load_view(home), platform, name, segments[4]), home)
     raise Reject(404)
 
 
 def route(target: str, home: Path | None = None) -> Response:
     """Answer a GET of `target` (path and query, as sent). No socket is involved."""
+    home = home or agentcellar_home()
     try:
-        return dispatch(target, home or agentcellar_home())
+        return dispatch(target, home)
     except Reject as exc:
-        return error_response(exc.status, exc.message)
+        return error_response(exc.status, exc.message, home)
     except Exception:  # the reader gets no detail; the owner gets it on stderr
         traceback.print_exc()
-        return error_response(500)
+        return error_response(500, "", home)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -665,7 +178,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        for name, value in (*SECURITY_HEADERS, *extra):
+        headers = dict(SECURITY_HEADERS)
+        if content_type == PNG_TYPE:
+            headers["Cache-Control"] = PNG_CACHE
+        for name, value in (*headers.items(), *extra):
             self.send_header(name, value)
         self.end_headers()
         if getattr(self, "command", None) != "HEAD":

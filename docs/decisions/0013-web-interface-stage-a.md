@@ -1,0 +1,21 @@
+# 0013 — Web interface, stage A: complete for reading, on brand
+
+- **Status:** Proposed (2026-12-16). Extends [0011](0011-read-only-web-interface.md) (Proposed) and amends its D4. Relies on [0010](0010-translation-and-replication.md) (the preview writes no plan) and [0009](0009-cellar-layout-and-history.md) (reads take no lock).
+- **Context:** The page listed agents but hid the translation preview, the status, the version diff and the setup state, and it looked like a raw document. The owner wants it complete for reading and recognisably AgentCellar. It must still only read.
+- **Decision:**
+  - **D1 Routes.** All GET or HEAD: `/`, `/pairs`, `/status`, `/setup`, `/agent/<p>/<n>`, `/agent/<p>/<n>/v/<n>`, `/agent/<p>/<n>/to/<target>` (the other platform, else 404), `/agent/<p>/<n>/diff?from=<A>&to=<B>` (`A` and `B` are 1 to 9 digits naming a loaded version, or `cellar` and `source`) and `/static/<name>`. A bad shape is 400 and an unknown value is 404. Values are compared with loaded data and never joined into a path.
+  - **D2 No external process.** The page never runs another program. It uses `shutil.which` only to say whether `claude` and `codex` exist. It does not check the MCP registration, because `claude mcp list` and `codex mcp list` connect to the servers. `ui.py` must not import `subprocess`.
+  - **D3 Preview writes nothing.** It calls `gather` and `build_plan` with no `target_dir` and renders from the `Plan` attributes. It never calls `apply_plan` or a plan-store function, so no plan file exists (0010). A `ReplicationError` is shown as a blocked page.
+  - **D4 Assets and cache (amends 0011 D4).** Three logo files and the stylesheet ship in `src/agentcellar/static/` and are served from a fixed dictionary of names, read with `importlib.resources`. The PNGs send `Cache-Control: public, max-age=3600`; pages and CSS stay `no-store`. Every other security header stays on every response.
+  - **D5 No JavaScript.** The policy stays `default-src 'self'`: no script, no `<style>`, no `style` attribute. Everything works with classes and GET forms.
+  - **D6 Contrast rule.** Colors are CSS variables: text `--text*` and `--link*`, backgrounds `--bg*`, borders `--line*`, large fills `--fill*`, declared in `:root` and in one dark `prefers-color-scheme` block. A test checks every text variable against every background of the same theme at 4.5:1, and borders and fills at 3:1, and rejects a literal color in a `color:` or `background:` rule. The brand green `#079773` is only a fill; text uses a darker green.
+  - **D7 Match explanation.** `retrieval.explain` returns, per field, the query tokens found as whole tokens, using the same `tokenize` as the ranking. No stemming, so it agrees with what BM25 scores.
+- **Alternatives:**
+  - A cache for large cellars (rejected: measure first; 0011 D2).
+  - Running `claude mcp list` for the registration state (rejected: it connects to servers and starts programs).
+  - A script for a theme toggle or live diff (rejected: no JavaScript).
+- **Consequences:**
+  - The write routes of stage B must add the `Origin` and `Host` check (0011 D6) in the same change.
+  - The page cannot say whether the MCP server is registered; it says so and names the commands to run.
+  - The wheel must contain the static files; a test builds it and lists it.
+  - `ui.py` passed about 1,000 lines, so the pages moved to `ui_pages.py` and the HTML helpers to `ui_html.py`. Both are front-end modules and are scanned by the same read-only tests as `ui.py`.

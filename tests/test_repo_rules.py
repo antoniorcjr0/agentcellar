@@ -120,6 +120,8 @@ EDGES = {
     "cellar_files.py",
     "replica_files.py",
     "ui.py",
+    "ui_pages.py",
+    "ui_html.py",
     "init_env.py",
 }
 FORBIDDEN_IN_CORE = ("sqlite3", "mcp", "agentcellar.cli")

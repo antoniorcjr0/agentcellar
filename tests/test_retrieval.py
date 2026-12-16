@@ -1,7 +1,7 @@
 import pytest
 
 from agentcellar.find import find
-from agentcellar.retrieval import Bm25Retriever, tokenize
+from agentcellar.retrieval import Bm25Retriever, explain, tokenize
 from conftest import make_agent
 
 
@@ -97,3 +97,40 @@ def test_retriever_ignores_documents_without_the_term():
     retriever = Bm25Retriever([{"name": ["a"]}, {"name": ["b"]}], {"name": 1.0})
     assert [i for i, _ in retriever.search(["b"], 10)] == [1]
     assert retriever.search(["zzz"], 10) == []
+
+
+FIELDS = {
+    "name": "code-reviewer",
+    "description": "Reviews pull requests.",
+    "instructions": "Read the diff. Revis\u00e3o de c\u00f3digo, then comment on the code.",
+}
+
+
+def test_explain_says_where_each_word_matched():
+    found = explain(tokenize("code review"), FIELDS)
+    assert found == [("name", ("code",)), ("instructions", ("code",))]
+    assert explain(tokenize("pull requests diff"), FIELDS) == [
+        ("description", ("pull", "requests")),
+        ("instructions", ("diff",)),
+    ]
+
+
+def test_explain_folds_accents_and_reads_portuguese():
+    assert explain(tokenize("REVISAO codigo"), FIELDS) == [("instructions", ("revisao", "codigo"))]
+    assert explain(tokenize("c\u00d3digo"), FIELDS) == [("instructions", ("codigo",))]
+
+
+def test_explain_ignores_stop_words():
+    assert explain(tokenize("the of de"), FIELDS) == []
+    assert explain(["the"], {"name": "the one"}) == []  # a stop word is not a token of the text
+
+
+def test_explain_lists_a_repeated_word_once():
+    assert explain(tokenize("diff diff DIFF"), FIELDS) == [("instructions", ("diff",))]
+
+
+def test_explain_no_match_and_no_stemming():
+    assert explain(tokenize("kubernetes"), FIELDS) == []
+    assert explain(tokenize("review"), FIELDS) == []  # "reviews" is another token, as in BM25
+    assert explain([], FIELDS) == []
+    assert explain(["code"], {}) == []

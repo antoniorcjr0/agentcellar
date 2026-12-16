@@ -34,7 +34,7 @@ AgentCellar keeps them in one place you control, with plain files, no database, 
 | **Keep** | Copy an agent into your own folder with numbered, restorable versions | `agentcellar adopt`, `history`, `restore` |
 | **Carry** | Translate an agent to the other tool, showing exactly what is carried and what is lost | `agentcellar replicate <name> --to codex` |
 | **Ask from your assistant** | An MCP server so Claude Code or Codex can look up and fetch agents | `agentcellar serve` |
-| **Look** | A read-only web page to browse everything | `agentcellar ui` |
+| **Look** | A read-only web page: agents, versions and diffs, a preview of each translation, status and setup | `agentcellar ui` |
 
 ## How it fits together
 
@@ -105,6 +105,8 @@ agentcellar ui
 <p align="center"><img src="docs/images/web-page.png" alt="The AgentCellar web page listing agents of both tools with filters and a search box" width="760"></p>
 <p align="center"><sub>The read-only web page, shown with sample agents.</sub></p>
 
+The page shows every agent with its versions and the differences between them, a preview of what `replicate` would do for each agent (nothing is written), the status of the cellar against your sources, and the state of your setup. It follows your system light or dark theme and works without JavaScript. It only reads: the commands to run are shown as text for you to copy. Details are in [the reference](docs/reference.md#the-read-only-web-page).
+
 To try everything without touching your real setup, run it against a copy of your agents and a throwaway home:
 
 ```bash
@@ -128,7 +130,7 @@ codex mcp add agentcellar -- agentcellar serve
 - **Nothing it did not create is overwritten or deleted.** A target file that already exists, or that you edited after AgentCellar wrote it, blocks the plan.
 - **Nothing is lost silently.** Every field of the source appears in the plan as *carried*, *approximated*, *stored only* or *dropped*. The original file is kept byte for byte in the cellar.
 - **Every change is a version.** Edits to a cellar file are detected by SHA-256 and recorded. Restoring never deletes older versions.
-- **Local only.** No network calls, no telemetry, no API key. The web page listens on `127.0.0.1` and has no write route.
+- **Local only.** No network calls, no telemetry, no API key. The web page listens on `127.0.0.1`, has no write route and runs no other program.
 - **Crash-safe writes.** Atomic replace with a lock, so two sessions cannot corrupt the history.
 
 ## What has been verified
