@@ -20,4 +20,5 @@
   - `tomli-w>=1.2,<2` is a runtime dependency (0006 section 11).
   - A generated Codex file has not been run in a real Codex.
   - Created files have mode 0600, because the writer uses a temporary file made by `tempfile.mkstemp`.
+  - A text that contains a carriage return is written as a one-line TOML string with escapes, because a TOML parser turns CRLF inside a multi-line string into LF.
   - Tampering with a created file is detected only by its hash at the next replication.

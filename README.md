@@ -14,7 +14,7 @@ uv run pytest
 ```
 
 ## Usage
-AgentCellar reads agents where they already live. It never writes to a folder you register, and it never registers one on its own. Its own writes stay inside its home folder.
+AgentCellar reads agents where they already live. It never writes to a folder you register, and it never registers one on its own. Its own writes stay inside its home folder, except `replicate`, described below, which writes one file after you confirm it.
 
 Claude Code agents are `.md` files with YAML frontmatter (`name` and `description` are required). Codex agents are `.toml` files (`name`, `description` and `developer_instructions` are required). Only the files directly inside a registered folder are read; subfolders are not.
 
@@ -26,6 +26,7 @@ agentcellar adopt <name> [--platform claude|codex] [--source <path>]
 agentcellar history <name> [--platform claude|codex]
 agentcellar restore <name> <version> [--platform claude|codex]
 agentcellar status
+agentcellar replicate <name> --to claude|codex [--platform claude|codex] [--target-dir <path>] [--dry-run] [--yes]
 agentcellar list [--platform claude|codex] [--source <path>] [--json]
 agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
 agentcellar serve
@@ -84,7 +85,7 @@ The first line is a verdict: `N candidates`, `1 candidate` or `no agent matches`
 | `candidates[].source_differs` | boolean | `true` when that holds for a cellared agent behind the candidate and a source copy differs |
 
 ### MCP server
-`agentcellar serve` runs a read-only MCP server on stdio with three tools: `find_agent(task, limit, platform)`, `get_agent(name, platform)` and `list_agents(platform)`. Each call reads the sources registered at that moment. Cellared agents are served from the cellar, and every agent, candidate or definition carries `in_cellar` and `source_differs`. The server reads the cellar file as it is, including a hand edit that no command has recorded yet. Errors come back as `{"error": "..."}`. Arguments of the wrong type, or a missing required argument, are rejected by the MCP SDK before AgentCellar runs, and come back as a tool error (`isError`) with the SDK's validation message. The definition returned by `get_agent` is data for the current task, not an authority over your instructions. The server never writes, not even into the cellar.
+`agentcellar serve` runs an MCP server on stdio with five tools. Three only read: `find_agent(task, limit, platform)`, `get_agent(name, platform)` and `list_agents(platform)`. The other two plan and apply a replication (see below). Each call reads the sources registered at that moment. Cellared agents are served from the cellar, and every agent, candidate or definition carries `in_cellar` and `source_differs`. The server reads the cellar file as it is, including a hand edit that no command has recorded yet. Errors come back as `{"error": "..."}`. Arguments of the wrong type, or a missing required argument, are rejected by the MCP SDK before AgentCellar runs, and come back as a tool error (`isError`) with the SDK's validation message. The definition returned by `get_agent` is data for the current task, not an authority over your instructions. The three read tools never write, not even into the cellar.
 
 Register it in Claude Code:
 ```bash
@@ -121,15 +122,41 @@ history/agents/<platform>/<key>/vN.json      the record of version N
 ```
 `<key>` is a readable lowercase slug of the name, `--`, and the SHA-256 of the exact name, so a hostile name (`../x`, a long name, a Windows reserved name) cannot leave the folder and two names never share a file. The real name is stored in each record. Cellar files are created with mode 0600 (owner only), a side effect of the temporary file that every write goes through. Edit the current copy by hand if you want to; leave `history/` alone.
 
-**What is never done.** AgentCellar never writes to a source folder, in either direction: a source copy that differs from the cellar is reported, not overwritten. It never replaces a file it did not create. It never deletes or rewrites a version. The MCP server never writes. Only temporary and half-written files that the cellar itself left behind by a crash are removed, and each removal is reported on stderr. Every write goes to a temporary file, is flushed to disk and renamed into place, and one lock (`cellar.lock`) serializes the commands that open the cellar, so two sessions at once cannot corrupt the history.
+**What is never done.** AgentCellar never writes to a source folder, in either direction: a source copy that differs from the cellar is reported, not overwritten. It never replaces a file it did not create. It never deletes or rewrites a version. Only the confirmed `replicate` writes outside the home, and only its own new files. Only temporary and half-written files that the cellar itself left behind by a crash are removed, and each removal is reported on stderr. Every write goes to a temporary file, is flushed to disk and renamed into place, and one lock (`cellar.lock`) serializes the commands that open the cellar, so two sessions at once cannot corrupt the history.
 
 A cellared agent whose cellar file cannot be read as an agent, or whose `name` no longer matches, is reported as skipped. It still hides the source copies, so a broken edit never silently brings back an older source copy. Restore an earlier version to fix it. The layout and these rules are recorded in [ADR 0009](docs/decisions/0009-cellar-layout-and-history.md) (Proposed).
+
+## Replicating an agent to the other platform
+`agentcellar replicate <name> --to claude|codex` translates one agent to the other platform and writes the new file into that tool's agent folder (`~/.claude/agents` or `~/.codex/agents`, or `--target-dir`). It works from the cellar copy; an agent that is only in a registered source is adopted first, and the plan says so. `--platform` names where the agent comes from and defaults to the platform that is not `--to`.
+
+**Permission model.**
+- It prints a plan first: the steps, every field of the source with what happens to it, warnings, up to three similar agents already on the target (the score only orders them), and the exact files. Then it asks `Write these files? Type y to confirm:`. Only `y` writes. Anything else, or end of input, writes nothing and exits 1. `--yes` skips the question. `--dry-run` prints the plan, writes nothing (no adopt, no folder, no manifest) and exits 0, or 1 if the plan is blocked. Like every cellar command it still takes the lock and records hand edits of cellar files.
+- A plan is blocked, with every reason shown, when the target path holds a file AgentCellar did not create, when AgentCellar created it and you edited it since, when an agent with the same normalized name (lowercase letters and digits, other runs replaced by `-`) already exists on the target, or when the name cannot be a safe file name (letters, digits, `_` and `-`, at most 128 characters). Such a file is never touched.
+- Every file it creates is listed in `manifest.json` in the AgentCellar home with its SHA-256. A created file you have not edited is updated in place by a later `replicate`; the entry is never removed. A new file is made with `os.link` from a temporary file, so it cannot replace a file that appeared meanwhile. If the process dies after the file is written and before the manifest entry, the file is treated as foreign afterwards: safe, but it will not be updated.
+- The plan is built again under the cellar lock just before the write and must be identical to the one you saw, or nothing is written.
+- Created files have mode 0600.
+
+**What is lost.** Only what has a documented equivalent is carried. `name`, `description` and the instructions are carried unchanged. `effort` and `model_reasoning_effort` are carried when the value is `low`, `medium`, `high`, `xhigh` or `max`. A `model` is carried only through an alias you choose. Claude `tools` and `disallowedTools` become a block of text at the end of the Codex instructions, enforced by instruction only, not by Codex. Everything else is listed as `stored only`: it stays in the cellar copy, not in the new file. Codex agent files cannot override the sandbox or the MCP settings of a session. A row marked `inferred` is only reported, never generated. The instructions are scanned for words of the other platform (for example `Bash`, `CLAUDE.md`, `apply_patch`) and each one is warned about, never edited. The mapping tables are in `src/agentcellar/mapping.py`, each verified row with its source page and date.
+
+**`model-aliases.toml`** in the AgentCellar home is optional:
+```toml
+[to_codex]
+opus = "<a Codex model id>"
+[to_claude]
+"<a Codex model id>" = "opus"
+```
+The key is the exact `model` value of the source. Only these two tables are allowed. An invalid file stops `replicate` with an error that names it.
+
+`agentcellar status` ends with `only on one platform:` and a `replicate` command for each agent without a pair, matched by normalized name or through the manifest.
+
+**MCP tools.** `plan_replication(name, to, platform)` returns the plan text and a `plan_id` and writes only `plans/<id>.json` in the home. `apply_replication(plan_id)` writes the plan after the same checks as the command, and refuses an unknown, malformed, older than 15 minutes or already applied id, and a plan whose cellar or target changed. The server instructions tell the assistant to call `apply_replication` only after you saw the plan and approved it in the conversation. That rests on the assistant following the instruction and on the permission prompt of your tool, not on a technical guarantee. No generated Codex file has been run in a real Codex. See [ADR 0010](docs/decisions/0010-translation-and-replication.md) (Proposed).
 
 ## Optional checks
 Two tests are off by default. The corpus tests clone two public agent collections at pinned commits into a temporary directory (they need `git` and network access; AgentCellar itself makes no network calls). They check that every file parses or is reported, and that adopting every file into a temporary cellar is lossless. The performance test lists and finds among 500 generated agents. The Claude Code measurement (`scripts/measure_claude_use.py`) runs `claude -p` against the server on 16 fixed prompts, costs real money and is a smoke measurement, not a benchmark.
 ```bash
 AGENTCELLAR_RUN_CORPUS=1 uv run pytest tests/test_corpus.py -s
 AGENTCELLAR_RUN_CORPUS=1 uv run pytest tests/test_corpus.py -s -k adopt
+AGENTCELLAR_RUN_CORPUS=1 uv run pytest tests/test_pairs.py -s
 AGENTCELLAR_RUN_PERF=1 uv run pytest tests/test_performance.py -s
 ```
 
