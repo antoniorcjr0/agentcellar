@@ -16,7 +16,9 @@ from agentcellar.translate import (
     source_items,
     translate,
 )
+from field_oracle import expected_fields
 
+RAW: dict[str, bytes] = {}  # file bytes by content hash, for the independent field check
 CLAUDE_KEYS = {"name", "description", "model", "effort"}
 ALIASES = {"opus": "gpt-x"}
 CODEX_ALIASES = {"gpt-x": "opus"}
@@ -24,13 +26,17 @@ CODEX_ALIASES = {"gpt-x": "opus"}
 
 def claude(extra: str = "", body: str = "Body.\n", name: str = "a") -> Any:
     text = f"---\nname: {name}\ndescription: Does a job.\n{extra}---\n{body}"
-    return read_claude_agent(text.encode(), "/x/a.md")
+    agent = read_claude_agent(text.encode(), "/x/a.md")
+    RAW[agent.content_hash] = text.encode()
+    return agent
 
 
 def codex(extra: str = "", instructions: str = "Body.\n", name: str = "a") -> Any:
     head = f'name = "{name}"\ndescription = "Does a job."\n'
     text = f"{head}developer_instructions = '''\n{instructions}'''\n{extra}"
-    return read_codex_agent(text.encode(), "/x/a.toml")
+    agent = read_codex_agent(text.encode(), "/x/a.toml")
+    RAW[agent.content_hash] = text.encode()
+    return agent
 
 
 def rows_of(result):
@@ -289,8 +295,9 @@ def test_field_table_lists_every_source_field(key):
     agent = FIXTURES[key]
     to = "codex" if agent.platform == "claude" else "claude"
     result = translate(agent, to, {})
-    assert {f.field for f in result.fields} == {f for f, _ in source_items(agent)}
-    assert len(result.fields) == len(source_items(agent))
+    expected = expected_fields(RAW[agent.content_hash], agent.platform)
+    assert {f.field for f in result.fields} == expected
+    assert len(result.fields) == len(expected)
 
 
 def test_array_of_tables_is_one_field():

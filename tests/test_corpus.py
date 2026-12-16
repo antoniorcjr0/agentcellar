@@ -13,6 +13,7 @@ from agentcellar.codex_reader import read_codex_agent
 from agentcellar.models import AgentParseError
 from agentcellar.cellar import CellarError, adopt
 from agentcellar.cellar_files import locked_cellar
+from field_oracle import expected_fields
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("AGENTCELLAR_RUN_CORPUS") != "1", reason="set AGENTCELLAR_RUN_CORPUS=1 to run"
@@ -102,17 +103,18 @@ def test_adopt_round_trip_is_lossless(tmp_path, url, commit, suffix, reader):
 
 @pytest.mark.parametrize(("url", "commit", "suffix", "reader"), CORPORA)
 def test_field_table_covers_corpus(tmp_path, url, commit, suffix, reader):
-    from agentcellar.translate import source_items, translate
+    from agentcellar.translate import translate
 
     _, files = corpus_files(tmp_path, url, commit, suffix)
     checked = 0
     for file in files:
         try:
-            agent = reader(file.read_bytes(), str(file))
+            raw = file.read_bytes()
+            agent = reader(raw, str(file))
         except AgentParseError:
             continue
         to = "codex" if agent.platform == "claude" else "claude"
         result = translate(agent, to, {})
-        assert {f.field for f in result.fields} == {f for f, _ in source_items(agent)}, file
+        assert {f.field for f in result.fields} == expected_fields(raw, agent.platform), file
         checked += 1
     print(f"\n{url}: field table checked for {checked} agents")
