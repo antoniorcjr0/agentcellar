@@ -75,11 +75,11 @@ def _kinds(folder: Path) -> set[Platform]:
 
 def find_folders(
     home: Path, user_home: Path, cwd: Path
-) -> tuple[list[Folder], list[str], list[NotOffered]]:
+) -> tuple[list[Folder], list[tuple[str, bool]], list[NotOffered]]:
     # `load_sources` creates the home, and a dry run must change nothing.
     registered = {s.path for s in load_sources(home)} if home.exists() else set()
     offered: list[Folder] = []
-    already: list[str] = []
+    already: list[tuple[str, bool]] = []
     refused: list[NotOffered] = []
     seen: set[Path] = set()
     for candidate, under_cwd in candidate_folders(user_home, cwd):
@@ -95,12 +95,12 @@ def find_folders(
         path = str(folder)
         if not kinds:
             continue
-        if any(unicodedata.category(c) == "Cc" for c in path):
+        if path in registered:
+            already.append((path, under_cwd))
+        elif any(unicodedata.category(c) == "Cc" for c in path):
             refused.append(NotOffered(path, control_character_reason()))
         elif len(kinds) > 1:
             refused.append(NotOffered(path, both_kinds_reason(path)))
-        elif path in registered:
-            already.append(path)
         else:
             (platform,) = kinds
             agents, skipped = scan_source(Source(path, platform))
@@ -157,7 +157,7 @@ def discover(
 ) -> Findings:
     """Read-only: the folders, the tools and whether the program being run is the one on PATH."""
     folders: list[Folder] = []
-    registered: list[str] = []
+    registered: list[tuple[str, bool]] = []
     refused: list[NotOffered] = []
     if not skip_sources:
         folders, registered, refused = find_folders(home, user_home, cwd)

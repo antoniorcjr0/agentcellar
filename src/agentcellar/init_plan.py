@@ -46,7 +46,7 @@ class Tool:
 @dataclass(frozen=True)
 class Findings:
     folders: tuple[Folder, ...] = ()
-    registered: tuple[str, ...] = ()
+    registered: tuple[tuple[str, bool], ...] = ()  # path, under the current directory
     not_offered: tuple[NotOffered, ...] = ()
     tools: tuple[Tool, ...] = ()
     can_register: bool = True  # false when the running program is not the one on the PATH
@@ -78,7 +78,7 @@ def build_plan(findings: Findings) -> list[Step]:
     for folder in findings.folders:
         text = (
             f"register {printable(folder.path)} as a {folder.platform} source "
-            f"({folder.agents} agents, {folder.skipped} skipped)"
+            f"({_agents(folder.agents)}, {folder.skipped} skipped)"
         )
         undo = f"agentcellar sources remove {shlex.quote(folder.path)}"
         steps.append(Step(len(steps) + 1, text, "source", folder.path, folder.platform, undo=undo))
@@ -107,12 +107,15 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
         lines.append("  folders: skipped (--skip-sources)")
     else:
         for folder in findings.folders:
-            where = " (current directory)" if folder.current_directory else ""
+            where = _where(folder.current_directory)
             lines.append(
                 f"  folder {printable(folder.path)}{where}: {folder.platform}, "
-                f"{folder.agents} agents, {folder.skipped} skipped"
+                f"{_agents(folder.agents)}, {folder.skipped} skipped"
             )
-        lines += [f"  folder {printable(p)}: already registered" for p in findings.registered]
+        lines += [
+            f"  folder {printable(p)}{_where(here)}: already registered"
+            for p, here in findings.registered
+        ]
         lines += [
             f"  folder {printable(n.path)}: not offered, {printable(n.reason)}"
             for n in findings.not_offered
@@ -138,6 +141,14 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
     else:
         lines.append("nothing to do")
     return "\n".join(lines) + "\n"
+
+
+def _where(current_directory: bool) -> str:
+    return " (current directory)" if current_directory else ""
+
+
+def _agents(count: int) -> str:
+    return f"{count} agent" if count == 1 else f"{count} agents"
 
 
 def _tool_text(tool: Tool) -> str:
@@ -184,7 +195,8 @@ def render_summary(outcomes: list[Outcome]) -> str:
 
 
 def _add_hint(path: str) -> str:
-    return f"agentcellar sources add {shlex.quote(path)} --platform claude|codex"
+    command = f"agentcellar sources add {shlex.quote(path)} --platform"
+    return f"{command} claude, or {command} codex"
 
 
 def both_kinds_reason(path: str) -> str:

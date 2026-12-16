@@ -189,14 +189,46 @@ def test_init_does_not_offer_an_empty_folder(world):
 def test_init_counts_unreadable_files_as_skipped(world):
     claude_folder(world, {"a.md": claude_text("a"), "bad.md": "no frontmatter"})
     code, out, _ = world.run("--dry-run", "--skip-mcp")
-    assert code == 0 and "1 agents, 1 skipped" in out
+    assert code == 0 and "1 agent, 1 skipped" in out
 
 
 def test_init_does_not_offer_a_folder_with_both_kinds(world):
     folder = claude_folder(world, {"a.md": claude_text("a"), "c.toml": codex_text("c")})
     code, out, _ = world.run("--yes", "--skip-mcp")
     assert code == 0 and "nothing to do" in out
-    assert f"agentcellar sources add {folder} --platform" in out
+    assert f"agentcellar sources add {folder} --platform claude, or " in out
+    assert f"agentcellar sources add {folder} --platform codex" in out
+    assert "|" not in out
+    assert not world.env.config.exists()
+
+
+def test_a_registered_folder_with_both_kinds_is_reported_as_registered(world):
+    folder = claude_folder(world, {"a.md": claude_text("a"), "c.toml": codex_text("c")})
+    world.env.run("sources", "add", str(folder), "--platform", "claude")
+    code, out, _ = world.run("--dry-run", "--skip-mcp")
+    assert code == 0 and "already registered" in out
+    assert "not offered" not in out and "add it yourself" not in out
+
+
+def test_a_registered_folder_under_the_current_directory_keeps_its_label(world):
+    folder = make_folder(world.cwd / ".claude" / "agents", {"a.md": claude_text("a")})
+    world.env.run("sources", "add", str(folder))
+    _, out, _ = world.run("--dry-run", "--skip-mcp")
+    assert "(current directory): already registered" in out
+
+
+def test_unreadable_folder_not_offered(world, monkeypatch):
+    folder = claude_folder(world)
+    real = init_env._kinds
+
+    def fail(path: Path):
+        if path == folder.resolve():
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+
+    monkeypatch.setattr(init_env, "_kinds", fail)
+    code, out, _ = world.run("--yes", "--skip-mcp")
+    assert code == 0 and "not offered, cannot read the folder: Permission denied" in out
     assert not world.env.config.exists()
 
 

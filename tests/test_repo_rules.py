@@ -111,7 +111,7 @@ CORE: list[str] = [
     "replicate.py",
     "init_plan.py",
 ]
-# Modules that are not core: the package root, backends and front ends.
+# Modules that are not core: the package root, backends, edge adapters and front ends.
 EDGES = {
     "__init__.py",
     "cli.py",

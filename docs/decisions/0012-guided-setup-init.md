@@ -15,5 +15,5 @@
   - Ask for a platform when a folder holds both kinds (rejected for now: the existing `sources add --platform` already covers it; the hint is printed).
 - **Consequences:**
   - A new invariant, I28 in `docs/ARCHITECTURE.md`: `init` changes nothing without a confirmation, and AgentCellar writes no tool configuration file. Its tests are `test_init_without_confirmation_changes_nothing`, `test_init_writes_only_in_home` and `test_init_never_uses_a_shell`.
-  - The `mcp list` output format and the `mcp remove` forms come from the tools' help text, not from a real run. No real run against the owner's real tools is part of the automated tests; the first real run is the owner's.
+  - Only the `mcp` subcommand names and the `mcp remove` forms were read from the tools' `--help` text. The `mcp list` output format (so the "already registered" check) and the `mcp add` forms are assumptions: they were not seen in a real run or in help text. No real run against the owner's real tools is part of the automated tests; the first real run is the owner's.
   - The tool's own `mcp add` changes that tool's configuration. That change is the tool's, started by the owner's confirmation, and undone with the tool's `mcp remove`.
