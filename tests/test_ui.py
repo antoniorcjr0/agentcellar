@@ -228,6 +228,15 @@ def test_search_ranked_with_score_note(env, world):
     assert "/agent/claude/cellared-one" not in listed(narrowed)
 
 
+def test_search_open_on_links_are_separated(env, world):
+    (world.codex / "plain-claude.toml").write_text(
+        codex_text("plain-claude", "Writes release notes."), encoding="utf-8"
+    )
+    status, body = get("/?q=release+notes", env.cellar)
+    assert status == 200
+    assert "claude</a> <a" in body
+
+
 def test_search_no_match(env, world):
     status, body = get("/?q=zzzqqq", env.cellar)
     assert status == 200

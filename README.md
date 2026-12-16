@@ -102,10 +102,15 @@ Browse it in a page on your machine:
 agentcellar ui
 ```
 
-<p align="center"><img src="docs/images/web-page.png" alt="The AgentCellar web page listing agents of both tools with filters and a search box" width="760"></p>
-<p align="center"><sub>The read-only web page, shown with sample agents.</sub></p>
+<p align="center"><img src="docs/images/web-page.png" alt="The AgentCellar web page: a task search with the words that matched" width="820"></p>
 
-The page shows every agent with its versions and the differences between them, a preview of what `replicate` would do for each agent (nothing is written), the status of the cellar against your sources, and the state of your setup. It follows your system light or dark theme and works without JavaScript. It only reads: the commands to run are shown as text for you to copy. Details are in [the reference](docs/reference.md#the-read-only-web-page).
+The page is read-only and adds a few views that the terminal shows as text: why a search result matched, a **translation preview** (what would be carried, approximated or lost, with nothing written), a **difference between versions**, a **status** page and a **setup** page.
+
+<p align="center">
+  <img src="docs/images/web-preview.png" alt="Translation preview of an agent to Codex" width="49%">
+  <img src="docs/images/web-diff.png" alt="Difference between two versions of an agent" width="49%">
+</p>
+<p align="center"><sub>The translation preview and a version diff, shown with sample agents.</sub></p>
 
 To try everything without touching your real setup, run it against a copy of your agents and a throwaway home:
 

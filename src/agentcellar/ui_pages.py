@@ -275,7 +275,13 @@ def search_results(view: View, query: Query) -> Html:
         [
             c.rank,
             c.name,
-            join([link(agent_url(p, c.name), p) for p in c.platforms]),
+            join(
+                [
+                    part
+                    for i, p in enumerate(c.platforms)
+                    for part in ([Html(" ")] if i else []) + [link(agent_url(p, c.name), p)]
+                ]
+            ),
             short(c.description),
             matched_text(tokens, [a for a in agents if a.name == c.name]),
             cellar_mark(c.in_cellar, c.source_differs),
