@@ -1,0 +1,16 @@
+replicate codex 'tiny' to claude
+source: <root>/codex/tiny.toml (a registered source, adopted first)
+
+steps:
+  1. adopt codex 'tiny' from <root>/codex/tiny.toml into the cellar
+  2. create directory <root>/target
+  3. create <root>/target/tiny.md
+
+fields:
+  FIELD                   ACTION   TARGET       REASON
+  name                    carried  name         same meaning
+  description             carried  description  same meaning
+  developer_instructions  carried  (body)       becomes the Markdown body, the system prompt; copied unchanged
+
+files:
+  create <root>/target/tiny.md

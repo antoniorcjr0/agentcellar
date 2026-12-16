@@ -356,7 +356,8 @@ def test_status_lists_agents_not_in_cellar(env):
     env.run("adopt", "in-cellar")
     code, out, err = env.run("status")
     assert code == 0
-    tail = out.split("not in the cellar:\n")[1].splitlines()
+    section = out.split("not in the cellar:\n")[1].split("\n\nonly on one platform:")[0]
+    tail = section.splitlines()
     assert tail[0].split() == ["PLATFORM", "NAME", "PATH"]
     assert tail[1].split() == ["claude", "outside", str(folder / "b.md")]
     assert len(tail) == 2

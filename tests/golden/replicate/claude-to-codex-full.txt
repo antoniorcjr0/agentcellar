@@ -1,0 +1,32 @@
+replicate claude 'code-reviewer' to codex
+source: <root>/claude/code-reviewer.md (a registered source, adopted first)
+
+steps:
+  1. adopt claude 'code-reviewer' from <root>/claude/code-reviewer.md into the cellar
+  2. create <root>/target/code-reviewer.toml
+
+fields:
+  FIELD           ACTION        TARGET                  REASON
+  name            carried       name                    same meaning
+  description     carried       description             same meaning
+  model           stored only   -                       model ids differ between platforms; the agent inherits the session model
+  effort          carried       model_reasoning_effort  the value is in the set both platforms accept
+  tools           approximated  developer_instructions  Codex has no tool allowlist; appended as an instruction block, enforced by instruction only, not by the platform
+  permissionMode  stored only   -                       Codex agent files cannot override this setting of the session
+  (body)          carried       developer_instructions  the Markdown body is the system prompt; copied unchanged
+
+reported, not generated (inferred, not verified):
+  tools -> features.shell_tool: the list has no Bash; Codex may map this to features.shell_tool = false, which is not verified, so it is not generated
+
+warnings:
+  the instructions mention 'Read' (a Claude Code term) on line 1
+  the instructions mention 'Grep' (a Claude Code term) on line 1
+  the instructions mention 'CLAUDE.md' (a Claude Code term) on line 2
+  Codex acceptance of hyphens in name is not verified
+
+similar agents on codex (the score only orders candidates):
+  RANK  SCORE   PLATFORM  PATH
+  1     2.3015  codex     <root>/target/neighbour.toml
+
+files:
+  create <root>/target/code-reviewer.toml

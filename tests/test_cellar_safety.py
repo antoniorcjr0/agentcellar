@@ -326,6 +326,7 @@ ISOLATION_ON_THE_DAMAGED_AGENT = {
     "history": ("history", "broken"),
     "restore": ("restore", "broken", "1"),
     "adopt": ("adopt", "broken"),
+    "replicate": ("replicate", "broken", "--to", "codex", "--yes"),
 }
 ISOLATION_ON_THE_REST = {
     "list": ("list",),

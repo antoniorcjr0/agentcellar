@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any
 
-from agentcellar.find import Candidate, find
+from agentcellar.find import Candidate, QueryError, find
 from agentcellar.models import PLATFORMS, Agent, Platform
 from agentcellar.translate import FieldRow, translate
 from agentcellar.cellar import CellarError
@@ -187,7 +187,10 @@ def build_plan(inputs: PlanInputs) -> Plan:
         for a in others
         if wanted and normalize_name(a.name) == wanted
     ]
-    candidates = find(others, f"{agent.name} {agent.description}", SIMILAR_LIMIT).candidates
+    try:
+        candidates = find(others, f"{agent.name} {agent.description}", SIMILAR_LIMIT).candidates
+    except QueryError:  # a name and a description that are both blank
+        candidates = ()
     steps: list[str] = []
     if not blocked:
         if not inputs.in_cellar:

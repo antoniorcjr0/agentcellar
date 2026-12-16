@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import secrets
+import shlex
 import sys
 import unicodedata
 from collections.abc import Iterator, Sequence
@@ -13,6 +15,8 @@ from agentcellar import __version__
 from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
 from agentcellar.listing import Listing, build_listing, summary_counts
 from agentcellar.models import PLATFORMS, Platform, Skipped
+from agentcellar.replica_files import apply_plan, make_plan, read_manifest
+from agentcellar.replicate import ReplicationError, Request, render, source_platform, unpaired
 from agentcellar.sources import (
     SourceError,
     add_source,
@@ -40,6 +44,8 @@ FIND_COLUMNS = ("RANK", "NAME", "PLATFORMS", "DESCRIPTION", "SOURCES", "CELLAR")
 HISTORY_COLUMNS = ("VERSION", "TIME", "REASON", "SHA256")
 STATUS_COLUMNS = ("PLATFORM", "NAME", "VERSION", "SOURCE")
 UNCELLARED_COLUMNS = ("PLATFORM", "NAME", "PATH")
+UNPAIRED_COLUMNS = ("PLATFORM", "NAME", "HINT")
+CONFIRMATION = "Write these files? Type y to confirm: "
 
 
 def limit_argument(text: str) -> int:
@@ -93,6 +99,16 @@ def build_parser() -> argparse.ArgumentParser:
     restorer.add_argument("--platform", choices=PLATFORMS)
 
     commands.add_parser("status", help="compare the cellar with the registered sources")
+
+    replicator = commands.add_parser(
+        "replicate", help="translate an agent to the other platform, after you confirm a plan"
+    )
+    replicator.add_argument("name")
+    replicator.add_argument("--to", required=True, choices=PLATFORMS)
+    replicator.add_argument("--platform", choices=PLATFORMS)
+    replicator.add_argument("--target-dir", metavar="PATH")
+    replicator.add_argument("--dry-run", action="store_true")
+    replicator.add_argument("--yes", action="store_true")
 
     commands.add_parser("serve", help="run the read-only MCP server on stdio")
     return parser
@@ -324,10 +340,53 @@ def run_restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_replicate(args: argparse.Namespace) -> int:
+    try:
+        source = source_platform(args.to, args.platform)
+    except ReplicationError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    home = agentcellar_home()
+    target_dir = str(Path(args.target_dir).resolve()) if args.target_dir else None
+    request = Request(args.name, args.to, source, target_dir)
+    plan_id = secrets.token_hex(16)
+    with opened_cellar() as store:
+        plan = make_plan(home, store, request)
+        print(render(plan), end="")
+        if plan.blocked:
+            return 1
+        if args.dry_run:
+            return 0
+        if args.yes:
+            return finish_replication(apply_plan(home, store, request, plan.fingerprint, plan_id))
+    if plan.candidates:
+        count = len(plan.candidates)
+        print(f"{count} similar agent(s) listed above exist on {args.to}.")
+    print(CONFIRMATION, end="", flush=True)
+    answer = sys.stdin.readline().strip()
+    if answer != "y":
+        print("nothing written")
+        return 1
+    with opened_cellar() as store:
+        return finish_replication(apply_plan(home, store, request, plan.fingerprint, plan_id))
+
+
+def finish_replication(plan) -> int:
+    print(f"{plan.action}d {printable(plan.target_path or '')}")
+    return 0
+
+
 def run_status() -> int:
     with opened_cellar() as store:
         loaded = load_agents(agentcellar_home())
-        status = build_status(read_cellar(store), loaded.agents)
+        cellar = read_cellar(store)
+        status = build_status(cellar, loaded.agents)
+        resolved = resolve(loaded.agents, cellar).agents
+        try:
+            manifest = read_manifest(agentcellar_home())
+        except ReplicationError as exc:
+            print(f"warning: {exc}", file=sys.stderr)
+            manifest = []
     print_warnings(loaded.skipped)
     if not status.rows:
         print("no agents in the cellar")
@@ -351,6 +410,20 @@ def run_status() -> int:
             (a.platform, printable(a.name), printable(a.source_path)) for a in status.not_in_cellar
         ]
         print(format_rows(uncellared))
+    lonely = unpaired(resolved, manifest, lambda path: Path(path).exists())
+    if lonely:
+        print()
+        print("only on one platform:")
+        other = {"claude": "codex", "codex": "claude"}
+        hints = [UNPAIRED_COLUMNS] + [
+            (
+                platform,
+                printable(name),
+                f"agentcellar replicate {shlex.quote(name)} --to {other[platform]}",
+            )
+            for platform, name in lonely
+        ]
+        print(format_rows(hints))
     return 0
 
 
@@ -376,6 +449,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_restore(args)
         if args.command == "status":
             return run_status()
+        if args.command == "replicate":
+            return run_replicate(args)
         if args.command == "serve":
             return run_serve()
         return run_list(args)

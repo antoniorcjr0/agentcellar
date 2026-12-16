@@ -1,0 +1,26 @@
+replicate codex 'doc-writer' to claude
+source: <root>/codex/doc-writer.toml (a registered source, adopted first)
+
+steps:
+  1. adopt codex 'doc-writer' from <root>/codex/doc-writer.toml into the cellar
+  2. create <root>/target/doc-writer.md
+
+fields:
+  FIELD                   ACTION       TARGET       REASON
+  name                    carried      name         same meaning
+  description             carried      description  same meaning
+  model                   stored only  -            model ids differ between platforms; the agent inherits the session model
+  model_reasoning_effort  carried      effort       the value is in the set both platforms accept
+  developer_instructions  carried      (body)       becomes the Markdown body, the system prompt; copied unchanged
+  sandbox_mode            stored only  -            inferred: no verified equivalent in Claude Code
+  features.shell_tool     stored only  -            Claude Code has no equivalent setting
+
+warnings:
+  the instructions mention 'apply_patch' (a Codex term) on line 1
+
+similar agents on claude (the score only orders candidates):
+  RANK  SCORE   PLATFORM  PATH
+  1     1.1507  claude    <root>/target/neighbour.md
+
+files:
+  create <root>/target/doc-writer.md
