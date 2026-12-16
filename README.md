@@ -1,6 +1,9 @@
 <div align="center">
 
-# AgentCellar
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+  <img src="assets/logo-light.png" alt="AgentCellar" width="300">
+</picture>
 
 **A local-first library for your Claude Code and Codex subagents.**
 Find the agent you already wrote, keep every version of it, and carry it to the other tool, only when you say so.
@@ -9,6 +12,8 @@ Find the agent you already wrote, keep every version of it, and carry it to the 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 ![Status: proof of concept](https://img.shields.io/badge/status-proof%20of%20concept-orange.svg)
+
+[Quick start](#quick-start) · [What you get](#what-you-get) · [Safe by design](#safe-by-design) · [Roadmap](#status-and-roadmap) · [Reference](docs/reference.md)
 
 </div>
 
@@ -88,6 +93,9 @@ Browse it in a page on your machine:
 ```bash
 agentcellar ui
 ```
+
+<p align="center"><img src="docs/images/web-page.png" alt="The AgentCellar web page listing agents of both tools with filters and a search box" width="760"></p>
+<p align="center"><sub>The read-only web page, shown with sample agents.</sub></p>
 
 To try everything without touching your real setup, run it against a copy of your agents and a throwaway home:
 
