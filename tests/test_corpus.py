@@ -98,3 +98,21 @@ def test_adopt_round_trip_is_lossless(tmp_path, url, commit, suffix, reader):
         f"not readable: {counts['not readable']}"
     )
     assert sum(counts.values()) == len(files)
+
+
+@pytest.mark.parametrize(("url", "commit", "suffix", "reader"), CORPORA)
+def test_field_table_covers_corpus(tmp_path, url, commit, suffix, reader):
+    from agentcellar.translate import source_items, translate
+
+    _, files = corpus_files(tmp_path, url, commit, suffix)
+    checked = 0
+    for file in files:
+        try:
+            agent = reader(file.read_bytes(), str(file))
+        except AgentParseError:
+            continue
+        to = "codex" if agent.platform == "claude" else "claude"
+        result = translate(agent, to, {})
+        assert {f.field for f in result.fields} == {f for f, _ in source_items(agent)}, file
+        checked += 1
+    print(f"\n{url}: field table checked for {checked} agents")
