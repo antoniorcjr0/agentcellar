@@ -1,7 +1,7 @@
 [project]
 name = "agentcellar"
 version = "0.1.0.dev0"
-description = "A local-first library of agents and skills for Claude Code."
+description = "A local-first library for your Claude Code and Codex subagents: find, keep with version history, and translate between them."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
