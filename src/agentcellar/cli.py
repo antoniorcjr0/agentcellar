@@ -5,7 +5,6 @@ import json
 import secrets
 import shlex
 import sys
-import unicodedata
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -24,10 +23,28 @@ from agentcellar.cellar import (
 )
 from agentcellar.cellar_files import CellarFiles, locked_session
 from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
+from agentcellar.init_env import discover, execute
+from agentcellar.init_plan import (
+    NO_TERMINAL,
+    Outcome,
+    build_plan,
+    prompt,
+    render_outcome,
+    render_plan,
+    render_summary,
+)
 from agentcellar.listing import Listing, build_listing, summary_counts
 from agentcellar.models import PLATFORMS, Platform, Skipped
 from agentcellar.replica_files import apply_plan, make_plan, read_manifest
-from agentcellar.replicate import Plan, ReplicationError, Request, render, source_platform, unpaired
+from agentcellar.replicate import (
+    Plan,
+    ReplicationError,
+    Request,
+    printable,
+    render,
+    source_platform,
+    unpaired,
+)
 from agentcellar.sources import (
     SourceError,
     add_source,
@@ -122,15 +139,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("serve", help="run the read-only MCP server on stdio")
 
+    setup = commands.add_parser(
+        "init", help="find your agent folders and tools, and set up after you confirm each step"
+    )
+    setup.add_argument("--yes", action="store_true")
+    setup.add_argument("--dry-run", action="store_true")
+    setup.add_argument("--skip-sources", action="store_true")
+    setup.add_argument("--skip-mcp", action="store_true")
+
     web = commands.add_parser("ui", help="show your agents on a read-only page on 127.0.0.1")
     web.add_argument("--port", type=port_argument, default=8765, metavar="N")
     web.add_argument("--no-open", action="store_true", help="do not open a browser")
     return parser
-
-
-def printable(text: str) -> str:
-    """Agent text is untrusted: a control character must not add a line or drive the terminal."""
-    return "".join(" " if unicodedata.category(c) == "Cc" else c for c in text)
 
 
 def shorten(description: str) -> str:
@@ -441,6 +461,40 @@ def run_status() -> int:
     return 0
 
 
+def running_executable() -> Path:
+    return Path(sys.argv[0]).resolve()
+
+
+def run_init(args: argparse.Namespace) -> int:
+    home = agentcellar_home()
+    findings = discover(
+        home, Path.home(), Path.cwd(), running_executable(), args.skip_sources, args.skip_mcp
+    )
+    steps = build_plan(findings)
+    print(render_plan(findings, steps), end="")
+    if not steps:
+        return 0
+    if args.dry_run:
+        print("dry run: nothing changed")
+        return 0
+    if not args.yes and not sys.stdin.isatty():
+        print(f"nothing changed: {NO_TERMINAL}")
+        return 1
+    outcomes: list[Outcome] = []
+    for step in steps:
+        if not args.yes:
+            print(prompt(step, len(steps)), end="", flush=True)
+            if sys.stdin.readline().strip() != "y":
+                outcomes.append(Outcome(step, "declined"))
+                print(render_outcome(outcomes[-1]))
+                continue
+        outcomes.append(execute(step, home))
+        print(render_outcome(outcomes[-1]))
+    print()
+    print(render_summary(outcomes))
+    return 1 if any(o.status == "failed" for o in outcomes) else 0
+
+
 def run_serve() -> int:
     from agentcellar.mcp_server import serve  # imported here so `find` does not load the SDK
 
@@ -473,6 +527,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_replicate(args)
         if args.command == "serve":
             return run_serve()
+        if args.command == "init":
+            return run_init(args)
         if args.command == "ui":
             return run_ui(args)
         return run_list(args)

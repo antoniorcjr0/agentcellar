@@ -3,7 +3,7 @@
 The full reference for every command, output format and safety rule. For an overview, see the [README](../README.md). Records of the decisions behind these rules are in [`decisions/`](decisions/README.md).
 
 ## Usage
-AgentCellar reads agents where they already live. It never writes to a folder you register, and it never registers one on its own. Its own writes stay inside its home folder, except `replicate`, described below, which writes one file after you confirm it.
+AgentCellar reads agents where they already live. It never writes to a folder you register, and it never registers one on its own. Its own writes stay inside its home folder, except `replicate`, described below, which writes one file after you confirm it, and `init`, which can run a tool's own `mcp add` after you confirm that exact command.
 
 Claude Code agents are `.md` files with YAML frontmatter (`name` and `description` are required). Codex agents are `.toml` files (`name`, `description` and `developer_instructions` are required). Only the files directly inside a registered folder are read; subfolders are not.
 
@@ -19,6 +19,7 @@ agentcellar replicate <name> --to claude|codex [--platform claude|codex] [--targ
 agentcellar list [--platform claude|codex] [--source <path>] [--json]
 agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
 agentcellar serve
+agentcellar init [--yes] [--dry-run] [--skip-sources] [--skip-mcp]
 ```
 
 - `sources add` registers an existing directory. The platform comes from its files (`.md` is Claude, `.toml` is Codex). A directory with both kinds, or with neither, needs `--platform`. Adding a path twice, a missing path or a file path is an error.
@@ -140,6 +141,16 @@ The key is the exact `model` value of the source. Only these two tables are allo
 `agentcellar status` ends with `only on one platform:` and a `replicate` command for each agent without a pair, matched by normalized name or through the manifest.
 
 **MCP tools.** `plan_replication(name, to, platform)` returns the plan text and a `plan_id` and writes only `plans/<id>.json` in the home. `apply_replication(plan_id)` writes the plan after the same checks as the command, and refuses an unknown, malformed, older than 15 minutes or already applied id, and a plan whose cellar or target changed. The server instructions tell the assistant to call `apply_replication` only after you saw the plan and approved it in the conversation. That rests on the assistant following the instruction and on the permission prompt of your tool, not on a technical guarantee. No generated Codex file has been run in a real Codex. See [ADR 0010](decisions/0010-translation-and-replication.md) (Proposed).
+
+## Guided setup
+`agentcellar init [--yes] [--dry-run] [--skip-sources] [--skip-mcp]` finds your agent folders and tools, prints what it found and numbered steps, and asks `Proceed? [y/N]` before each one. Only `y` accepts; end of input or anything else skips that step.
+
+- **Folders.** It looks at `~/.claude/agents`, `$CODEX_HOME/agents` (`~/.codex/agents` when unset), and `./.claude/agents` and `./.codex/agents` under the current directory. A folder is offered when it holds a top-level `.md` (Claude) or `.toml` (Codex) file, with the count of agents read and of files skipped. One already registered is skipped. A folder with both kinds, or with a control character in its path, is listed as not offered, with the reason and the `agentcellar sources add` command to use. A folder under the current directory is labelled `(current directory)`: a cloned repository is untrusted, so read the path before you confirm. Registering is the same action as `sources add`.
+- **Tools.** For `claude` and `codex` on the PATH it runs the tool's own `mcp list` (60 s limit) to see whether `agentcellar` is registered. If that command fails it says it cannot tell and still offers the step. The step shows the exact command, for example `claude mcp add --scope user agentcellar -- agentcellar serve` or `codex mcp add agentcellar -- agentcellar serve`, runs it only after you confirm, shows its output (cut to 1,000 characters, control characters shown as spaces) and never retries. AgentCellar never edits a tool's configuration file itself.
+- **Temporary environments.** The registered command is `agentcellar serve`, so `agentcellar` on the PATH must be the program being run. If it is not (for example you ran `uvx --from git+... agentcellar init`), registering would break once that temporary environment is gone. `init` then warns, prints `uv tool install git+https://github.com/antoniorcjr0/agentcellar` to run first, and offers no registration.
+- **Exit codes.** `--dry-run` prints the plan, changes nothing, exits 0. With nothing to do it prints `nothing to do` and exits 0. Without a terminal and without `--yes` it changes nothing and exits 1 with `run with --yes or in a terminal`. `--yes` is your permission on that command line: it runs every step, a failed step does not stop the others, and the exit code is 1 if any failed. Declining every step exits 0.
+- **Undo.** The summary lists what changed and the command to undo each change: `agentcellar sources remove <path>`, `claude mcp remove agentcellar --scope user`, `codex mcp remove agentcellar`.
+- **Limit.** The automated tests use fake `claude` and `codex` scripts that record their arguments. No test runs the real tools, so the exact `mcp list` output of the real tools and the `mcp add` forms are checked against their help text only. Try it on your own machine with `--dry-run` first. The rules are in [ADR 0012](decisions/0012-guided-setup-init.md) (Proposed).
 
 ## The read-only web page
 `agentcellar ui [--port N] [--no-open]` shows your agents on a page at `http://127.0.0.1:8765/` (`--port 0` picks a free port and prints the address) and opens your browser unless you pass `--no-open`. Ctrl+C stops it. Every request reads the sources and the cellar again, so a change made in a terminal appears when you reload.

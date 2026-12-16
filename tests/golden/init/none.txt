@@ -1,0 +1,6 @@
+Found
+  no agent folders
+  tool claude: not found
+  tool codex: not found
+
+nothing to do

@@ -1,0 +1,9 @@
+Found
+  folder <ROOT>/cwd/.codex/agents (current directory): codex, 1 agents, 0 skipped
+  tool claude: not found
+  tool codex: found at <ROOT>/bin/codex, agentcellar is not registered
+
+Steps
+  1. register <ROOT>/cwd/.codex/agents as a codex source (1 agents, 0 skipped)
+  2. register agentcellar with codex: codex mcp add agentcellar -- agentcellar serve
+dry run: nothing changed

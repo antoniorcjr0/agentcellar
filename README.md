@@ -66,7 +66,15 @@ uvx --from git+https://github.com/antoniorcjr0/agentcellar agentcellar --version
 
 To work on the code instead, clone the repository and run `uv sync` (see [Contributing](#contributing)).
 
-Then point it at a folder of agents. Registering never changes the folder:
+Then run the guided setup. It shows what it found (agent folders, Claude Code, Codex), lists numbered steps, and asks before each one. `--dry-run` shows the plan and changes nothing:
+
+```bash
+agentcellar init
+```
+
+Run it again any time: it does nothing twice and says `nothing to do`. Registering a folder never changes the folder. The tool registration is the tool's own `mcp add` command, run only after you confirm it, and the summary prints the commands to undo each change. Details and limits are in [the reference](docs/reference.md#guided-setup).
+
+Or do the same by hand:
 
 ```bash
 agentcellar sources add ~/.claude/agents

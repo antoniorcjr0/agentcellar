@@ -1,0 +1,12 @@
+Found
+  folder <HOME>/.claude/agents: claude, 2 agents, 1 skipped
+  folder <HOME>/.codex/agents: codex, 1 agents, 0 skipped
+  tool claude: found at <ROOT>/bin/claude, agentcellar is not registered
+  tool codex: found at <ROOT>/bin/codex, agentcellar is not registered
+
+Steps
+  1. register <HOME>/.claude/agents as a claude source (2 agents, 1 skipped)
+  2. register <HOME>/.codex/agents as a codex source (1 agents, 0 skipped)
+  3. register agentcellar with claude: claude mcp add --scope user agentcellar -- agentcellar serve
+  4. register agentcellar with codex: codex mcp add agentcellar -- agentcellar serve
+dry run: nothing changed

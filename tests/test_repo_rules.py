@@ -109,6 +109,7 @@ CORE: list[str] = [
     "mapping.py",
     "translate.py",
     "replicate.py",
+    "init_plan.py",
 ]
 # Modules that are not core: the package root, backends and front ends.
 EDGES = {
@@ -119,6 +120,7 @@ EDGES = {
     "cellar_files.py",
     "replica_files.py",
     "ui.py",
+    "init_env.py",
 }
 FORBIDDEN_IN_CORE = ("sqlite3", "mcp", "agentcellar.cli")
 
