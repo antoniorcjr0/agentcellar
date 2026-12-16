@@ -110,6 +110,15 @@ class CellarFiles:
     def current_path(self, platform: Platform, key: str) -> str:
         return str(self._current(platform, key))
 
+    def adopt_paths(self, platform: Platform, key: str) -> list[str]:
+        """The files `adopt` creates for an agent that has no version yet (ADR 0009 D6)."""
+        folder = self._folder(platform, key)
+        return [
+            str(folder / "v1.json"),
+            str(self._data_file(platform, key, 1)),
+            self.current_path(platform, key),
+        ]
+
     def write_version(self, key: str, version: Version, data: bytes, replace_current: bool) -> None:
         platform, number = version.platform, version.version
         folder = self._folder(platform, key)

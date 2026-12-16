@@ -36,6 +36,7 @@ class DamagedRecord(CellarError):
     def __init__(self, path: str, reason: object):
         super().__init__(f"cannot read the version record {path}: {reason}")
         self.path = path
+        self.reason = str(reason)
 
 
 def check_platform(value: object) -> Platform:
@@ -268,7 +269,19 @@ def read_cellar(store: CellarStore) -> list[CellarEntry]:
         try:
             versions = store.versions(platform, key)
         except DamagedRecord as exc:
-            entries.append(CellarEntry(platform, key, exc.path, 0, "", None, str(exc), key, True))
+            entries.append(
+                CellarEntry(
+                    platform,
+                    key,
+                    exc.path,
+                    0,
+                    "",
+                    None,
+                    f"cannot read the version record: {exc.reason}",
+                    key,
+                    True,
+                )
+            )
             continue
         if not versions:
             continue

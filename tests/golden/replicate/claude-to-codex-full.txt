@@ -29,4 +29,8 @@ similar agents on codex (the score only orders candidates):
   1     2.3015  codex     <root>/target/neighbour.toml
 
 files:
+  create <root>/cellar/history/agents/claude/code-reviewer--e08ba693bb6ad36a0cfc77cb678d2e638e4013f69c1e55a4d81768cd7d4d6a56/v1.json
+  create <root>/cellar/history/agents/claude/code-reviewer--e08ba693bb6ad36a0cfc77cb678d2e638e4013f69c1e55a4d81768cd7d4d6a56/v1.md
+  create <root>/cellar/agents/claude/code-reviewer--e08ba693bb6ad36a0cfc77cb678d2e638e4013f69c1e55a4d81768cd7d4d6a56.md
   create <root>/target/code-reviewer.toml
+  create <root>/cellar/manifest.json

@@ -16,7 +16,7 @@ from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, Qu
 from agentcellar.listing import Listing, build_listing, summary_counts
 from agentcellar.models import PLATFORMS, Platform, Skipped
 from agentcellar.replica_files import apply_plan, make_plan, read_manifest
-from agentcellar.replicate import ReplicationError, Request, render, source_platform, unpaired
+from agentcellar.replicate import Plan, ReplicationError, Request, render, source_platform, unpaired
 from agentcellar.sources import (
     SourceError,
     add_source,
@@ -371,7 +371,7 @@ def run_replicate(args: argparse.Namespace) -> int:
         return finish_replication(apply_plan(home, store, request, plan.fingerprint, plan_id))
 
 
-def finish_replication(plan) -> int:
+def finish_replication(plan: Plan) -> int:
     print(f"{plan.action}d {printable(plan.target_path or '')}")
     return 0
 

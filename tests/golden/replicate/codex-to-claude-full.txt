@@ -23,4 +23,8 @@ similar agents on claude (the score only orders candidates):
   1     1.1507  claude    <root>/target/neighbour.md
 
 files:
+  create <root>/cellar/history/agents/codex/doc-writer--3dfa6bbe5b015a0cb2cd67f1e5b2e2e5943784d22e06b4bc7984e8a12b44e709/v1.json
+  create <root>/cellar/history/agents/codex/doc-writer--3dfa6bbe5b015a0cb2cd67f1e5b2e2e5943784d22e06b4bc7984e8a12b44e709/v1.toml
+  create <root>/cellar/agents/codex/doc-writer--3dfa6bbe5b015a0cb2cd67f1e5b2e2e5943784d22e06b4bc7984e8a12b44e709.toml
   create <root>/target/doc-writer.md
+  create <root>/cellar/manifest.json

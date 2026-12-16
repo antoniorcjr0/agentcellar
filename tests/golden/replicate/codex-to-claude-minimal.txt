@@ -13,4 +13,9 @@ fields:
   developer_instructions  carried  (body)       becomes the Markdown body, the system prompt; copied unchanged
 
 files:
+  create <root>/cellar/history/agents/codex/tiny--8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c/v1.json
+  create <root>/cellar/history/agents/codex/tiny--8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c/v1.toml
+  create <root>/cellar/agents/codex/tiny--8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c.toml
+  create <root>/target
   create <root>/target/tiny.md
+  create <root>/cellar/manifest.json

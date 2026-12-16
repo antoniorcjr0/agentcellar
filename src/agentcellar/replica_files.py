@@ -187,9 +187,12 @@ def gather(home: Path, store: CellarFiles, request: Request) -> Gathered:
         digest = sha256_hex(Path(path).read_bytes()) if regular else None
         return Probe(True, regular, digest, manifest.get(path))
 
+    adopt = [] if found else store.adopt_paths(request.platform, cellar_key(agent.name))
+    manifest_path = home / MANIFEST_NAME
     inputs = PlanInputs(
         request, agent, found is not None, read_aliases(home, request.to), str(folder),
         agents, warnings, missing, problem, probe,
+        adopt, str(manifest_path), manifest_path.exists(),
     )  # fmt: skip
     return Gathered(inputs, version)
 

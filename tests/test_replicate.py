@@ -348,6 +348,60 @@ def test_change_after_plan_is_refused(env, rep):
     assert not (env.cellar / "manifest.json").exists()
 
 
+def test_cellar_change_after_plan_is_refused(env, rep):
+    claude_source(env)
+    assert env.run("adopt", "code-reviewer")[0] == 0
+    target = env.root / "t"
+    target.mkdir()
+
+    class Racing(io.StringIO):
+        def readline(self, *a):
+            current = cellar_path(env, "claude", "code-reviewer")
+            current.write_text(
+                current.read_text(encoding="utf-8") + "\nEdited.\n", encoding="utf-8"
+            )
+            return "y\n"
+
+    rep.monkeypatch.setattr(sys, "stdin", Racing())
+    code, _, err = rep.env.run(
+        "replicate", "code-reviewer", "--to", "codex", "--target-dir", str(target)
+    )
+    assert code == 1 and "changed since the plan was made" in err
+    assert not (target / "code-reviewer.toml").exists()
+    assert not (env.cellar / "manifest.json").exists()
+
+
+@pytest.mark.parametrize("adopted", [False, True])
+def test_plan_files_match_written_files(env, rep, adopted):
+    claude_source(env)
+    if adopted:
+        assert env.run("adopt", "code-reviewer")[0] == 0
+    target = env.root / "a" / "t"
+    args = ("replicate", "code-reviewer", "--to", "codex", "--target-dir", str(target))
+    code, out, _ = rep.run(*args, "--dry-run")
+    assert code == 0
+    listed = out.split("files:\n", 1)[1].split("\n\n")[0].splitlines()
+    before = snapshot(env.root)
+    assert rep.run(*args, "--yes")[0] == 0
+    after = snapshot(env.root)
+    # Cellar folders are not listed (ADR 0009 D6 names files); target folders are (R1).
+    changed = {
+        str(env.root / k)
+        for k, v in after.items()
+        if before.get(k) != v
+        and k != "cellar/cellar.lock"
+        and not (v == "<dir>" and k.startswith("cellar/"))
+    }
+    assert {line.split(" ", 3)[3] for line in listed} == changed
+    assert all(line.startswith("  create ") for line in listed)
+    # A second run updates the target and the manifest and lists nothing else.
+    _, again, _ = rep.run(*args, "--dry-run")
+    assert again.split("files:\n", 1)[1].split("\n\n")[0].splitlines() == [
+        f"  update {target / 'code-reviewer.toml'}",
+        f"  update {env.cellar / 'manifest.json'}",
+    ]
+
+
 def test_replicate_adopts_when_needed(env, rep):
     claude_source(env)
     code, out, _ = rep.run(

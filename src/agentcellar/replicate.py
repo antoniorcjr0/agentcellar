@@ -73,6 +73,9 @@ class PlanInputs:
     missing_dirs: Sequence[str]  # folders to create, outermost first
     folder_problem: str | None
     probe: Callable[[str], Probe]  # called only for a name that is safe to write
+    adopt_files: Sequence[str] = ()  # what the adopt step creates in the cellar; () when in_cellar
+    manifest_path: str = ""
+    manifest_exists: bool = False
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,7 @@ class Plan:
     missing_dirs: tuple[str, ...]
     blocked: tuple[str, ...]
     output: bytes
+    files: tuple[tuple[str, str], ...]  # (create or update, path) in the order apply writes them
 
     def canonical(self) -> dict[str, Any]:
         return {
@@ -107,6 +111,7 @@ class Plan:
             "target_path": self.target_path,
             "action": self.action,
             "missing_dirs": list(self.missing_dirs),
+            "files": [list(f) for f in self.files],
             "blocked": list(self.blocked),
             "output_sha256": hashlib.sha256(self.output).hexdigest(),
         }
@@ -192,6 +197,7 @@ def build_plan(inputs: PlanInputs) -> Plan:
     except QueryError:  # a name and a description that are both blank
         candidates = ()
     steps: list[str] = []
+    files: list[tuple[str, str]] = []
     if not blocked:
         if not inputs.in_cellar:
             steps.append(
@@ -200,6 +206,10 @@ def build_plan(inputs: PlanInputs) -> Plan:
             )
         steps += [f"create directory {d}" for d in inputs.missing_dirs]
         steps.append(f"{action} {path}")
+        files = [("create", p) for p in inputs.adopt_files]
+        files += [("create", d) for d in inputs.missing_dirs]
+        files.append((str(action), str(path)))
+        files.append(("update" if inputs.manifest_exists else "create", inputs.manifest_path))
     return Plan(
         request,
         agent.source_path,
@@ -215,6 +225,7 @@ def build_plan(inputs: PlanInputs) -> Plan:
         tuple(inputs.missing_dirs) if not blocked else (),
         tuple(blocked),
         translation.output,
+        tuple(files),
     )
 
 
@@ -257,8 +268,8 @@ def render(plan: Plan) -> str:
                 for c in plan.candidates
             ]
         )
-    if plan.action and plan.target_path:
-        lines += ["", "files:", f"  {plan.action} {printable(plan.target_path)}"]
+    if plan.files:
+        lines += ["", "files:"] + [f"  {how} {printable(path)}" for how, path in plan.files]
     if plan.blocked:
         lines += ["", "blocked, nothing will be written:"] + [
             f"  {printable(b)}" for b in plan.blocked
