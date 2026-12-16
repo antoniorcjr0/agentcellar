@@ -57,12 +57,17 @@ def _resolved() -> Resolution:
     return resolution
 
 
-def _guarded(call: Any) -> dict[str, Any]:
+def _guarded(call: Any, os_errors: bool = False) -> dict[str, Any]:
+    """`os_errors`: the replication tools write files, and the owner needs the OS reason."""
     try:
         result: dict[str, Any] = call()
         return result
-    except (QueryError, AgentLookupError, SourceError, CellarError, OSError) as exc:
+    except (QueryError, AgentLookupError, SourceError, CellarError) as exc:
         return {"error": str(exc)}
+    except OSError as exc:
+        if os_errors:
+            return {"error": str(exc)}
+        return {"error": "internal error: the request could not be answered"}
     except Exception:  # a tool must never raise into the protocol
         return {"error": "internal error: the request could not be answered"}
 
@@ -128,7 +133,7 @@ def plan_replication(name: str, to: str, platform: str | None = None) -> dict[st
         save_plan(home, plan_id, request, plan, text)
         return {"plan_id": plan_id, "plan": text}
 
-    return _guarded(answer)
+    return _guarded(answer, os_errors=True)
 
 
 @server.tool()
@@ -144,7 +149,7 @@ def apply_replication(plan_id: str) -> dict[str, Any]:
             plan = apply_plan(home, store, request, fingerprint, plan_id)
         return {"applied": True, "action": plan.action, "files": [plan.target_path], "notes": notes}
 
-    return _guarded(answer)
+    return _guarded(answer, os_errors=True)
 
 
 def serve() -> None:

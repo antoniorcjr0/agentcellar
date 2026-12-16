@@ -253,6 +253,22 @@ def test_server_serves_an_unrecorded_hand_edit(env):
     assert len(cellar_versions(env, "claude", "same")) == 1
 
 
+def record_path(env, name: str) -> Path:
+    from agentcellar.cellar import cellar_key
+
+    return env.cellar / "history" / "agents" / "claude" / cellar_key(name) / "v1.json"
+
+
+def test_os_errors_reach_only_the_replication_tools():
+    from agentcellar.mcp_server import _guarded
+
+    def fail():
+        raise PermissionError(13, "Permission denied", "/secret/path")
+
+    assert "/secret/path" not in _guarded(fail)["error"]
+    assert "/secret/path" in _guarded(fail, os_errors=True)["error"]
+
+
 DAMAGED_CALLS = {
     "plan_replication": {"name": "healthy", "to": "codex"},
     "find_agent": {"task": "healthy"},
@@ -263,6 +279,14 @@ DAMAGED_CALLS = {
 
 @pytest.mark.parametrize("tool", DAMAGED_CALLS)
 def test_damaged_record_blocks_only_its_agent_mcp(env, tool):
+    damaged_pair(env)
+    record_path(env, "broken").write_text("{x", encoding="utf-8")
+    result = call(env, tool, **DAMAGED_CALLS[tool])
+    assert "error" not in result
+    assert "healthy" in json.dumps(result)
+
+
+def damaged_pair(env) -> None:
     claude = make_folder(
         env.root / "claude",
         {"broken.md": claude_text("broken"), "healthy.md": claude_text("healthy", "Healthy one.")},
@@ -270,10 +294,32 @@ def test_damaged_record_blocks_only_its_agent_mcp(env, tool):
     env.run("sources", "add", str(claude))
     assert env.run("adopt", "broken")[0] == 0
     assert env.run("adopt", "healthy")[0] == 0
-    (cellar_path(env, "claude", "broken").parent / "v1.json").write_text("{x", encoding="utf-8")
-    result = call(env, tool, **DAMAGED_CALLS[tool])
-    assert "error" not in result
-    assert "healthy" in json.dumps(result)
+
+
+def test_damaged_record_blocks_only_its_agent_mcp_apply(env):
+    damaged_pair(env)
+    healthy = call(env, "plan_replication", name="healthy", to="codex")
+    broken_record = record_path(env, "broken")
+    broken_record.write_text("{x", encoding="utf-8")
+    result = call(env, "apply_replication", plan_id=healthy["plan_id"])
+    assert "error" not in result, result
+    written = env.home / ".codex" / "agents" / "healthy.toml"
+    assert result["files"] == [str(written)] and written.is_file()
+    (entry,) = json.loads((env.cellar / "manifest.json").read_text())["files"]
+    assert entry["source_name"] == "healthy"
+    assert broken_record.read_text(encoding="utf-8") == "{x"
+    # The damaged agent itself cannot be planned, and the error names its record.
+    assert str(broken_record) in call(env, "plan_replication", name="broken", to="codex")["error"]
+
+
+def test_damaged_record_apply_for_the_damaged_agent(env):
+    damaged_pair(env)
+    plan = call(env, "plan_replication", name="broken", to="codex")
+    broken_record = record_path(env, "broken")
+    broken_record.write_text("{x", encoding="utf-8")
+    result = call(env, "apply_replication", plan_id=plan["plan_id"])
+    assert str(broken_record) in result["error"]
+    assert not (env.home / ".codex" / "agents" / "broken.toml").exists()
 
 
 def plan_for(env) -> dict:
