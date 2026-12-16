@@ -106,6 +106,9 @@ CORE: list[str] = [
     "retrieval.py",
     "find.py",
     "cellar.py",
+    "mapping.py",
+    "translate.py",
+    "replicate.py",
 ]
 # Modules that are not core: the package root, backends and front ends.
 EDGES = {"__init__.py", "cli.py", "sources.py", "mcp_server.py", "cellar_files.py"}
@@ -179,7 +182,7 @@ def test_required_project_files_exist(path):
 
 # -- dependencies and scope -----------------------------------------------------------------
 
-APPROVED_DEPENDENCIES: set[str] = {"pyyaml>=6,<7", "mcp>=1.2,<2"}
+APPROVED_DEPENDENCIES: set[str] = {"pyyaml>=6,<7", "mcp>=1.2,<2", "tomli-w>=1.2,<2"}
 
 
 def test_runtime_dependencies_are_the_approved_ones():
