@@ -12,3 +12,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0008 Search indexes the instructions text (Proposed)](0008-index-instructions-text.md)
 - [0009 Cellar layout and version history (Proposed)](0009-cellar-layout-and-history.md)
 - [0010 Translation and replication (Proposed)](0010-translation-and-replication.md)
+- [0011 Read-only web interface (Proposed)](0011-read-only-web-interface.md)

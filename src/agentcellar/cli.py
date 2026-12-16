@@ -58,6 +58,16 @@ def limit_argument(text: str) -> int:
     return value
 
 
+def port_argument(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if not 0 <= value <= 65535:
+        raise argparse.ArgumentTypeError("must be a whole number from 0 to 65535")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agentcellar")
     parser.add_argument("--version", action="version", version=f"agentcellar {__version__}")
@@ -111,6 +121,10 @@ def build_parser() -> argparse.ArgumentParser:
     replicator.add_argument("--yes", action="store_true")
 
     commands.add_parser("serve", help="run the read-only MCP server on stdio")
+
+    web = commands.add_parser("ui", help="show your agents on a read-only page on 127.0.0.1")
+    web.add_argument("--port", type=port_argument, default=8765, metavar="N")
+    web.add_argument("--no-open", action="store_true", help="do not open a browser")
     return parser
 
 
@@ -434,6 +448,12 @@ def run_serve() -> int:
     return 0
 
 
+def run_ui(args: argparse.Namespace) -> int:
+    from agentcellar.ui import run  # imported here so the other commands do not load the server
+
+    return run(args.port, not args.no_open)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -453,6 +473,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_replicate(args)
         if args.command == "serve":
             return run_serve()
+        if args.command == "ui":
+            return run_ui(args)
         return run_list(args)
     except (SourceError, CellarError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
