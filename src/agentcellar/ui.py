@@ -202,8 +202,12 @@ def split_target(target: str) -> tuple[list[str], Query]:
     if path == "/":
         return [], query
     segments = [unquote(s) for s in path[1:].split("/")]
-    for segment in segments:
-        if "/" in segment or any(unicodedata.category(c) == "Cc" for c in segment):
+    for index, segment in enumerate(segments):
+        # A name is only looked up among loaded agents, never joined into a path: "/" is fine.
+        slash_allowed = index == 2 and segments[0] == "agent"
+        if ("/" in segment and not slash_allowed) or any(
+            unicodedata.category(c) == "Cc" for c in segment
+        ):
             raise Reject(400, "the path is not acceptable")
         if len(segment) > MAX_NAME:
             raise Reject(400, "a name in the path is too long")

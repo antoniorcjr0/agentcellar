@@ -3,6 +3,7 @@
 import ast
 import html
 import http.client
+import inspect
 import json
 import re
 import socket
@@ -146,7 +147,8 @@ def test_source_added_after_start_appears(env, live):
 
 def test_server_address_is_loopback(live):
     assert live.server_address[0] == "127.0.0.1"
-    assert "host" not in ui.make_server.__annotations__
+    assert inspect.signature(ui.make_server).parameters.keys() == {"port"}
+    assert ui.HOST == "127.0.0.1"
 
 
 def test_non_loopback_address_refused(live):
@@ -257,6 +259,22 @@ def test_bad_query_parameter_400(env, world, query):
     assert get("/?" + query, env.cellar)[0] == 400
 
 
+def test_empty_filter_means_any(env, world):
+    _, everything = get("/", env.cellar)
+    status, body = get("/?platform=&cellar=&q=", env.cellar)
+    assert status == 200
+    assert listed(body) == listed(everything)
+    assert "/agent/codex/codex-only" in listed(body)
+
+
+def test_unknown_parameter_ignored(env, world):
+    _, everything = get("/", env.cellar)
+    status, body = get("/?colour=red&platform=codex", env.cellar)
+    assert status == 200
+    assert listed(body) == {"/agent/codex/codex-only"}
+    assert listed(get("/?colour=red", env.cellar)[1]) == listed(everything)
+
+
 def test_differs_mark(env, world):
     _, body = get("/?cellar=only", env.cellar)
     assert "source differs" in body
@@ -300,6 +318,22 @@ def test_detail_cellared_three_versions(env, world):
         assert pre_text(page) == [text]
     assert get("/agent/claude/cellared-one/v/4", env.cellar)[0] == 404
     assert get("/agent/claude/plain-claude/v/1", env.cellar)[0] == 404
+
+
+def test_detail_name_with_slash(env, world):
+    text = claude_text("team/reviewer", "Reviews team work.")
+    make_folder(env.root / "slashed", {"team-reviewer.md": text})
+    assert env.run("sources", "add", str(env.root / "slashed"))[0] == 0
+    assert env.run("adopt", "team/reviewer")[0] == 0
+    _, body = get("/", env.cellar)
+    link = "/agent/claude/team%2Freviewer"
+    assert link in listed(body)
+    status, page = get(link, env.cellar)
+    assert status == 200 and "Reviews team work." in page
+    status, version = get(link + "/v/1", env.cellar)
+    assert status == 200 and pre_text(version) == [text]
+    assert get("/agent/claude/x%2Fy", env.cellar)[0] == 404
+    assert get("/agent/claude/x%2Fy/v/1", env.cellar)[0] == 404
 
 
 def test_detail_differs_side_by_side(env, world):
@@ -419,6 +453,9 @@ HOSTILE_PATHS = [
     "/agent/claude/%2e%2e%2f%2e%2e%2fsecret.txt",
     "/agent/claude/a%2fb",
     "/agent/claude/a%2Fb/v/1",
+    "/agent%2fclaude/a",
+    "/agent/claude%2fx/a",
+    "/agent/claude/cellared-one/v%2f1",
     "/agent/claude/%00",
     "/agent/claude/cellared-one%00",
     "/agent/claude/cellared-one/v/%00",
