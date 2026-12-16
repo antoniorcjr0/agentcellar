@@ -299,10 +299,55 @@ def test_a_broken_version_record_is_reported_not_crashed_on(env):
     env.run("adopt", "helper")
     record_file = folder_of(env, "helper") / "v1.json"
     record_file.write_text("{not json", encoding="utf-8")
-    code, out, err = env.run("status")
+    code, out, err = env.run("history", "helper")
     assert code == 1
     assert str(record_file) in err
+    code, out, err = env.run("status")
+    assert code == 0
+    assert f"damaged: {record_file}" in out
     assert Path(record_file).read_text(encoding="utf-8") == "{not json"
+
+
+def damaged_world(env):
+    """One agent whose v1.json is invalid JSON and one healthy agent."""
+    claude = make_folder(
+        env.root / "claude",
+        {"broken.md": claude_text("broken"), "healthy.md": claude_text("healthy", "Healthy one.")},
+    )
+    env.run("sources", "add", str(claude))
+    assert env.run("adopt", "broken")[0] == 0
+    assert env.run("adopt", "healthy")[0] == 0
+    damaged = folder_of(env, "broken") / "v1.json"
+    damaged.write_text("{not json", encoding="utf-8")
+    return damaged
+
+
+ISOLATION_ON_THE_DAMAGED_AGENT = {
+    "history": ("history", "broken"),
+    "restore": ("restore", "broken", "1"),
+    "adopt": ("adopt", "broken"),
+}
+ISOLATION_ON_THE_REST = {
+    "list": ("list",),
+    "find": ("find", "healthy"),
+    "status": ("status",),
+}
+
+
+@pytest.mark.parametrize("command", [*ISOLATION_ON_THE_DAMAGED_AGENT, *ISOLATION_ON_THE_REST])
+def test_damaged_record_blocks_only_its_agent(env, command):
+    damaged = damaged_world(env)
+    if command in ISOLATION_ON_THE_DAMAGED_AGENT:
+        code, out, err = env.run(*ISOLATION_ON_THE_DAMAGED_AGENT[command])
+        assert code == 1
+        assert str(damaged) in err
+    else:
+        code, out, err = env.run(*ISOLATION_ON_THE_REST[command])
+        assert code == 0
+        assert "healthy" in out
+    # The healthy agent keeps working, whatever was run before.
+    assert env.run("history", "healthy")[0] == 0
+    assert damaged.read_text(encoding="utf-8") == "{not json"
 
 
 def test_cellar_and_source_readers_cover_the_same_platforms():

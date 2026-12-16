@@ -15,7 +15,14 @@ from pathlib import Path
 
 from agentcellar.models import PLATFORMS, Platform
 from agentcellar.sources import READERS
-from agentcellar.cellar import CellarError, Version, check_platform, sha256_hex
+from agentcellar.cellar import (
+    DamagedRecord,
+    CellarError,
+    Version,
+    check_platform,
+    detect_edits,
+    sha256_hex,
+)
 
 LOCK_NAME = "cellar.lock"
 TEMP_PREFIX = ".av-"
@@ -87,8 +94,8 @@ class CellarFiles:
             if re.fullmatch(r"v\d+\.json", path.name):
                 try:
                     found.append(Version.from_dict(json.loads(path.read_text(encoding="utf-8"))))
-                except ValueError as exc:  # includes bad JSON and bad UTF-8
-                    raise CellarError(f"cannot read the version record {path}: {exc}") from exc
+                except (ValueError, CellarError, OSError) as exc:  # bad JSON, bad UTF-8, bad record
+                    raise DamagedRecord(str(path), exc) from exc
         return sorted(found, key=lambda v: v.version)
 
     def read_version(self, platform: Platform, key: str, number: int) -> bytes:
@@ -137,7 +144,7 @@ class CellarFiles:
             number = int(match.group(1))
             try:
                 wanted = Version.from_dict(json.loads(pending.read_text(encoding="utf-8")))
-            except ValueError:
+            except (ValueError, CellarError):
                 wanted = None
             if wanted and current is not None and sha256_hex(current) == wanted.sha256:
                 os.replace(pending, folder / f"v{number}.json")
@@ -168,3 +175,20 @@ def locked_cellar(home: Path) -> Iterator[tuple[CellarFiles, list[str]]]:
             yield store, store.repair()
         finally:
             _unlock(handle)
+
+
+@contextmanager
+def locked_session(home: Path) -> Iterator[tuple[CellarFiles, list[str]]]:
+    """`locked_cellar`, then the recording of hand edits. The notes say what was done or found."""
+    with locked_cellar(home) as (store, notes):
+        found = detect_edits(store)
+        notes += [
+            f"recorded a hand edit of {v.platform} {v.name} as version {v.version}"
+            for v in found.recorded
+        ]
+        notes += [
+            f"the cellar file of {v.platform} {v.name} is missing: use restore"
+            for v in found.missing
+        ]
+        notes += [f"{text}: that agent is skipped" for text in found.damaged]
+        yield store, notes

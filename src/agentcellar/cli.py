@@ -26,14 +26,13 @@ from agentcellar.cellar import (
     CellarError,
     adopt,
     build_status,
-    detect_edits,
     locate,
     parse_version,
     read_cellar,
     resolve,
     restore,
 )
-from agentcellar.cellar_files import CellarFiles, locked_cellar
+from agentcellar.cellar_files import CellarFiles, locked_session
 
 DESCRIPTION_WIDTH = 60
 COLUMNS = ("PLATFORM", "NAME", "DESCRIPTION", "SOURCE", "CELLAR", "NOTE")
@@ -204,16 +203,9 @@ def note(text: str) -> None:
 @contextmanager
 def opened_cellar() -> Iterator[CellarFiles]:
     """Lock the cellar, repair leftovers, record hand edits, and say so on stderr."""
-    with locked_cellar(agentcellar_home()) as (store, repairs):
-        for text in repairs:
-            note(text)
-        found = detect_edits(store)
-        for version in found.recorded:
-            name = printable(version.name)
-            note(f"recorded a hand edit of {version.platform} {name} as version {version.version}")
-        for version in found.missing:
-            name = printable(version.name)
-            note(f"the cellar file of {version.platform} {name} is missing: use restore")
+    with locked_session(agentcellar_home()) as (store, notes):
+        for text in notes:
+            note(printable(text))
         yield store
 
 
@@ -344,7 +336,7 @@ def run_status() -> int:
             (
                 r.platform,
                 printable(r.name),
-                str(r.version),
+                str(r.version) if r.version else "-",
                 r.state
                 if r.state != "differs"
                 else "differs: " + printable(", ".join(r.differing)),

@@ -1,11 +1,13 @@
 """End to end: the SDK's stdio client against a subprocess running `agentcellar serve`."""
 
 import asyncio
+import json
 import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -232,3 +234,25 @@ def test_server_serves_an_unrecorded_hand_edit(env):
     result = call(env, "get_agent", name="same")
     assert result["instructions"] == "Hand body.\n"
     assert len(cellar_versions(env, "claude", "same")) == 1
+
+
+DAMAGED_CALLS = {
+    "find_agent": {"task": "healthy"},
+    "get_agent": {"name": "healthy"},
+    "list_agents": {},
+}
+
+
+@pytest.mark.parametrize("tool", DAMAGED_CALLS)
+def test_damaged_record_blocks_only_its_agent_mcp(env, tool):
+    claude = make_folder(
+        env.root / "claude",
+        {"broken.md": claude_text("broken"), "healthy.md": claude_text("healthy", "Healthy one.")},
+    )
+    env.run("sources", "add", str(claude))
+    assert env.run("adopt", "broken")[0] == 0
+    assert env.run("adopt", "healthy")[0] == 0
+    (cellar_path(env, "claude", "broken").parent / "v1.json").write_text("{x", encoding="utf-8")
+    result = call(env, tool, **DAMAGED_CALLS[tool])
+    assert "error" not in result
+    assert "healthy" in json.dumps(result)

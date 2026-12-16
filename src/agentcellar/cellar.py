@@ -30,6 +30,14 @@ class CellarError(Exception):
     """A user-facing problem with the cellar."""
 
 
+class DamagedRecord(CellarError):
+    """A version record of one agent cannot be read. It disables that agent only."""
+
+    def __init__(self, path: str, reason: object):
+        super().__init__(f"cannot read the version record {path}: {reason}")
+        self.path = path
+
+
 def check_platform(value: object) -> Platform:
     """The one validation point: nothing but a known platform may become part of a path."""
     if value not in PLATFORMS:
@@ -204,7 +212,10 @@ def restore(
     found = locate(store, name, platform)
     if not any(v.version == number for v in found.versions):
         raise CellarError(f"{found.platform} {name!r} has no version {number}")
-    data = store.read_version(found.platform, found.key, number)
+    try:
+        data = store.read_version(found.platform, found.key, number)
+    except OSError as exc:
+        raise CellarError(f"cannot read the bytes of version {number}: {exc}") from exc
     if store.read_current(found.platform, found.key) == data:
         return None
     return record(store, found.platform, found.name, data, "restore", None)
@@ -214,13 +225,19 @@ def restore(
 class Detection:
     recorded: tuple[Version, ...]  # the new `edit` versions
     missing: tuple[Version, ...]  # latest version of each agent whose cellar file is gone
+    damaged: tuple[str, ...] = ()  # what is wrong with each agent whose records cannot be read
 
 
 def detect_edits(store: CellarStore) -> Detection:
     recorded: list[Version] = []
     missing: list[Version] = []
+    damaged: list[str] = []
     for platform, key in store.slots():
-        versions = store.versions(platform, key)
+        try:
+            versions = store.versions(platform, key)
+        except DamagedRecord as exc:
+            damaged.append(str(exc))
+            continue
         if not versions:
             continue
         latest = versions[-1]
@@ -229,24 +246,30 @@ def detect_edits(store: CellarStore) -> Detection:
             missing.append(latest)
         elif sha256_hex(current) != latest.sha256:
             recorded.append(record(store, platform, latest.name, current, "edit", None))
-    return Detection(tuple(recorded), tuple(missing))
+    return Detection(tuple(recorded), tuple(missing), tuple(damaged))
 
 
 @dataclass(frozen=True)
 class CellarEntry:
     platform: Platform
-    name: str  # the identity, from the latest record
-    path: str
+    name: str  # the identity, from the latest record; the key when the records are damaged
+    path: str  # the cellar file; the damaged record when `damaged`
     version: int  # latest committed version
     sha256: str  # of the cellar file now, or of the latest version when the file is gone
     agent: Agent | None  # None when the file cannot be used
     problem: str | None
+    key: str = ""
+    damaged: bool = False  # a version record cannot be read: only this agent is disabled
 
 
 def read_cellar(store: CellarStore) -> list[CellarEntry]:
     entries: list[CellarEntry] = []
     for platform, key in store.slots():
-        versions = store.versions(platform, key)
+        try:
+            versions = store.versions(platform, key)
+        except DamagedRecord as exc:
+            entries.append(CellarEntry(platform, key, exc.path, 0, "", None, str(exc), key, True))
+            continue
         if not versions:
             continue
         latest = versions[-1]
@@ -256,7 +279,7 @@ def read_cellar(store: CellarStore) -> list[CellarEntry]:
             missing = "the cellar file is missing: use restore"
             entries.append(
                 CellarEntry(
-                    platform, latest.name, path, latest.version, latest.sha256, None, missing
+                    platform, latest.name, path, latest.version, latest.sha256, None, missing, key
                 )
             )
             continue
@@ -271,7 +294,7 @@ def read_cellar(store: CellarStore) -> list[CellarEntry]:
             problem = str(exc)
         entries.append(
             CellarEntry(
-                platform, latest.name, path, latest.version, sha256_hex(data), agent, problem
+                platform, latest.name, path, latest.version, sha256_hex(data), agent, problem, key
             )
         )
     return sorted(entries, key=lambda e: (e.platform, e.name))
@@ -302,10 +325,20 @@ def resolve(
     `platform` limits the cellar entries like it limits the sources. With
     `only_found_in_sources`, only the cellared agents that the given sources also hold are kept.
     """
+    sources = list(sources)
     found = _by_identity(sources)
     entries = [e for e in cellar if platform in (None, e.platform)]
     if only_found_in_sources:
-        entries = [e for e in entries if (e.platform, e.name) in found]
+        held = {(a.platform, cellar_key(a.name)) for a in sources}
+        entries = [
+            e
+            for e in entries
+            if ((e.platform, e.key) in held if e.damaged else (e.platform, e.name) in found)
+        ]
+    broken = [e for e in entries if e.damaged]
+    damaged = {(e.platform, e.key) for e in broken}
+    entries = [e for e in entries if not e.damaged]
+    found = _by_identity(a for a in sources if (a.platform, cellar_key(a.name)) not in damaged)
     cellared = {(e.platform, e.name) for e in entries}
     agents = [e.agent for e in entries if e.agent is not None]
     agents += [a for pair, copies in found.items() if pair not in cellared for a in copies]
@@ -315,7 +348,7 @@ def resolve(
         )
         for e in entries
     }
-    skipped = [Skipped(e.path, e.problem) for e in entries if e.problem]
+    skipped = [Skipped(e.path, e.problem) for e in (*entries, *broken) if e.problem]
     return Resolution(agents, state, skipped)
 
 
@@ -335,9 +368,13 @@ class Status:
 
 
 def build_status(cellar: list[CellarEntry], sources: Iterable[Agent]) -> Status:
-    found = _by_identity(sources)
+    damaged = {(e.platform, e.key) for e in cellar if e.damaged}
+    found = _by_identity(a for a in sources if (a.platform, cellar_key(a.name)) not in damaged)
     rows = []
     for entry in cellar:
+        if entry.damaged:
+            rows.append(StatusRow(entry.platform, entry.name, 0, f"damaged: {entry.path}", ()))
+            continue
         copies = found.get((entry.platform, entry.name), [])
         differing = tuple(sorted(a.source_path for a in copies if a.content_hash != entry.sha256))
         state = "missing" if not copies else "differs" if differing else "same"
