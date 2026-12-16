@@ -1,0 +1,19 @@
+# 0012 — Guided setup (`agentcellar init`)
+
+- **Status:** Proposed (2026-12-16). Extends [0007](0007-writing-into-other-tools-folders.md) (Proposed) to the tool's own `mcp add`; relies on [0004](0004-agents-as-files-from-sources.md) (no source is added unasked).
+- **Context:** A new user must find the agent folders, run `sources add` for each, and register the MCP server in each tool. That is several steps and easy to get wrong. The setup must still follow I18 (no source added unasked), I24 and I25 (no write without permission, nothing foreign overwritten), and treat folder names and tool output as untrusted.
+- **Decision:**
+  - **D1 Plan, then confirm.** `agentcellar init [--yes] [--dry-run] [--skip-sources] [--skip-mcp]` prints what it found and numbered steps, then asks `Proceed? [y/N]` before each one. Only `y` accepts; end of input is no. `--yes` is the explicit permission on that command line. With no terminal and no `--yes` it changes nothing and exits 1. An empty plan exits 0 and says `nothing to do`.
+  - **D2 Sources.** Candidates are `~/.claude/agents`, `<CODEX_HOME or ~/.codex>/agents`, `./.claude/agents` and `./.codex/agents`, only if they hold a top-level `.md` (Claude) or `.toml` (Codex) file. A folder with both kinds, or a path with a control character, is listed as not offered, with the reason. Registering is `add_source`, the same call as `sources add`. Folders under the current directory are labelled, because a cloned repository is hostile input.
+  - **D3 MCP registration only through the tool.** AgentCellar never edits a Claude Code or Codex configuration file. The registration is the tool's own `mcp add` command, shown exactly and run only after the confirmation, as an argument list with no shell, with a 60 s timeout, no retry, and captured output cut to 1,000 characters and shown without control characters. A failed step does not stop the others and makes the exit code 1.
+  - **D4 Which command.** If `agentcellar` on the PATH is the file being run, register `agentcellar serve`. Otherwise (for example through `uvx`, a temporary environment) it warns that the registration would break once that environment is gone, shows the `uv tool install` line, and offers no MCP step.
+  - **D5 Idempotent and reversible.** A source already registered is skipped. A tool whose `mcp list` shows `agentcellar` is skipped. If `mcp list` fails, the tool says so and the step is still offered. The summary lists each change with its undo command (`agentcellar sources remove <path>`, the tool's own `mcp remove`).
+  - **D6 Split.** The plan, its text and the undo text are core (`init_plan.py`). The scan, `shutil.which`, `subprocess.run` and `add_source` are in an edge module (`init_env.py`). The prompt loop is in `cli.py`. The command forms are one table in `init_env.py`.
+- **Alternatives:**
+  - Write the tool's configuration file directly (rejected: the format is another tool's and can change; I25).
+  - Register everything found without asking (rejected: I18, I24).
+  - Ask for a platform when a folder holds both kinds (rejected for now: the existing `sources add --platform` already covers it; the hint is printed).
+- **Consequences:**
+  - A new invariant, I28 in `docs/ARCHITECTURE.md`: `init` changes nothing without a confirmation, and AgentCellar writes no tool configuration file. Its tests are `test_init_without_confirmation_changes_nothing`, `test_init_writes_only_in_home` and `test_init_never_uses_a_shell`.
+  - The `mcp list` output format and the `mcp remove` forms come from the tools' help text, not from a real run. No real run against the owner's real tools is part of the automated tests; the first real run is the owner's.
+  - The tool's own `mcp add` changes that tool's configuration. That change is the tool's, started by the owner's confirmation, and undone with the tool's `mcp remove`.

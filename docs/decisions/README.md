@@ -13,3 +13,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0009 Cellar layout and version history (Proposed)](0009-cellar-layout-and-history.md)
 - [0010 Translation and replication (Proposed)](0010-translation-and-replication.md)
 - [0011 Read-only web interface (Proposed)](0011-read-only-web-interface.md)
+- [0012 Guided setup, `agentcellar init` (Proposed)](0012-guided-setup-init.md)
