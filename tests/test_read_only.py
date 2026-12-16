@@ -94,8 +94,14 @@ def test_server_never_writes(env):
                 ("get_agent", {"name": "both"}),
                 ("list_agents", {}),
                 ("list_agents", {"platform": "gemini"}),
+                ("plan_replication", {"name": "code-reviewer", "to": "codex"}),
+                ("plan_replication", {"name": "missing", "to": "codex"}),
             ]:
                 json.dumps(payload(await session.call_tool(tool, arguments)))
 
     asyncio.run(run())
-    assert {d: snapshot(d) for d in (claude, codex, env.cellar)} == before
+    assert {d: snapshot(d) for d in (claude, codex)} == {d: before[d] for d in (claude, codex)}
+    after = snapshot(env.cellar)
+    added = {k for k in after if k not in before[env.cellar]}
+    assert added and all(k == "plans" or k.startswith("plans/") for k in added)
+    assert {k: v for k, v in after.items() if k not in added} == before[env.cellar]
