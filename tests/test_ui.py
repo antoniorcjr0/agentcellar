@@ -15,16 +15,16 @@ from pathlib import Path
 import pytest
 
 import agentcellar.ui as ui
-from agentcellar.cli import build_parser
 from agentcellar.cellar import cellar_key
 from agentcellar.cellar_files import CellarFiles
+from agentcellar.cli import build_parser
 from conftest import (
+    cellar_path,
+    cellar_versions,
     claude_text,
     codex_text,
     make_folder,
     snapshot,
-    cellar_path,
-    cellar_versions,
 )
 
 HOSTILE_NAME = "<script>alert(1)"

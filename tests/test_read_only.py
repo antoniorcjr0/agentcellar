@@ -4,12 +4,12 @@ import json
 import pytest
 
 from conftest import (
+    cellar_path,
     claude_text,
     codex_text,
     make_folder,
     snapshot,
     unsafe_claude_text,
-    cellar_path,
 )
 from test_mcp_server import open_session, payload, register
 

@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from agentcellar.cellar import CellarError, adopt
+from agentcellar.cellar_files import locked_cellar
 from agentcellar.claude_reader import read_claude_agent
 from agentcellar.codex_reader import read_codex_agent
 from agentcellar.models import AgentParseError
-from agentcellar.cellar import CellarError, adopt
-from agentcellar.cellar_files import locked_cellar
 from field_oracle import expected_fields
 
 pytestmark = pytest.mark.skipif(

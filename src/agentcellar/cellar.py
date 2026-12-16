@@ -14,7 +14,7 @@ from typing import Any, Literal, Protocol, cast
 
 from agentcellar.claude_reader import read_claude_agent
 from agentcellar.codex_reader import read_codex_agent
-from agentcellar.models import PLATFORMS, Agent, AgentParseError, Platform, Skipped, CellarState
+from agentcellar.models import PLATFORMS, Agent, AgentParseError, CellarState, Platform, Skipped
 
 Reason = Literal["adopt", "edit", "restore"]
 REASONS: tuple[Reason, ...] = ("adopt", "edit", "restore")

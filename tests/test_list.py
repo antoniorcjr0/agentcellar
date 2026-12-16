@@ -7,12 +7,12 @@ import pytest
 from agentcellar import sources
 from agentcellar.models import Skipped
 from conftest import (
+    cellar_path,
+    cellar_world,
     claude_text,
     codex_text,
     make_folder,
     unsafe_claude_text,
-    cellar_path,
-    cellar_world,
 )
 
 GOLDEN = Path(__file__).parent / "golden" / "list.json"

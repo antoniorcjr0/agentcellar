@@ -23,6 +23,16 @@ from string import Template
 from typing import cast
 from urllib.parse import parse_qsl, quote, unquote
 
+from agentcellar.cellar import (
+    CellarEntry,
+    DamagedRecord,
+    Resolution,
+    Version,
+    cellar_key,
+    read_cellar,
+    resolve,
+)
+from agentcellar.cellar_files import CellarFiles
 from agentcellar.find import MAX_LIMIT, QueryError, find
 from agentcellar.listing import Row, build_listing, summary_counts
 from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
@@ -36,16 +46,6 @@ from agentcellar.sources import (
     load_agents,
     load_sources,
 )
-from agentcellar.cellar import (
-    DamagedRecord,
-    Resolution,
-    CellarEntry,
-    Version,
-    read_cellar,
-    resolve,
-    cellar_key,
-)
-from agentcellar.cellar_files import CellarFiles
 
 HOST = "127.0.0.1"
 MAX_PATH_BYTES = 2048
@@ -589,7 +589,9 @@ def pairs_page(view: View) -> Html:
             [
                 badge(platform),
                 agent_link(platform, name),
-                element("code", f"agentcellar replicate {shlex.quote(name)} --to {OTHER[platform]}"),
+                element(
+                    "code", f"agentcellar replicate {shlex.quote(name)} --to {OTHER[platform]}"
+                ),
             ]
             for platform, name in lonely
         ]

@@ -11,7 +11,7 @@ from agentcellar.find import (
     summaries,
 )
 from agentcellar.retrieval import tokenize
-from conftest import claude_text, codex_text, make_agent, make_folder, cellar_path, cellar_world
+from conftest import cellar_path, cellar_world, claude_text, codex_text, make_agent, make_folder
 
 AGENTS = [
     make_agent("code-reviewer", "Reviews pull requests.", "Check the diff and the tests."),

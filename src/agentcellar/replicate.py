@@ -14,10 +14,10 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any
 
+from agentcellar.cellar import CellarError
 from agentcellar.find import Candidate, QueryError, find
 from agentcellar.models import PLATFORMS, Agent, Platform
 from agentcellar.translate import FieldRow, translate
-from agentcellar.cellar import CellarError
 
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 EXTENSIONS: dict[Platform, str] = {"claude": ".md", "codex": ".toml"}

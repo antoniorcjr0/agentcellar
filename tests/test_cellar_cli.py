@@ -6,12 +6,12 @@ import re
 import pytest
 
 from conftest import (
+    cellar_path,
+    cellar_versions,
     claude_text,
     codex_text,
     make_folder,
     snapshot,
-    cellar_path,
-    cellar_versions,
 )
 
 BOM_CRLF = b"\xef\xbb\xbf---\r\nname: crlf\r\ndescription: Has CRLF.\r\n---\r\nBody\r\n"

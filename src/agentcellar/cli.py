@@ -12,6 +12,17 @@ from pathlib import Path
 from typing import cast
 
 from agentcellar import __version__
+from agentcellar.cellar import (
+    CellarError,
+    adopt,
+    build_status,
+    locate,
+    parse_version,
+    read_cellar,
+    resolve,
+    restore,
+)
+from agentcellar.cellar_files import CellarFiles, locked_session
 from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
 from agentcellar.listing import Listing, build_listing, summary_counts
 from agentcellar.models import PLATFORMS, Platform, Skipped
@@ -26,17 +37,6 @@ from agentcellar.sources import (
     normalize,
     remove_source,
 )
-from agentcellar.cellar import (
-    CellarError,
-    adopt,
-    build_status,
-    locate,
-    parse_version,
-    read_cellar,
-    resolve,
-    restore,
-)
-from agentcellar.cellar_files import CellarFiles, locked_session
 
 DESCRIPTION_WIDTH = 60
 COLUMNS = ("PLATFORM", "NAME", "DESCRIPTION", "SOURCE", "CELLAR", "NOTE")

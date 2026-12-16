@@ -13,13 +13,13 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from conftest import (
+    cellar_path,
+    cellar_versions,
+    cellar_world,
     claude_text,
     codex_text,
     make_folder,
     snapshot,
-    cellar_path,
-    cellar_versions,
-    cellar_world,
 )
 
 ENTRY = str(Path(sys.executable).parent / "agentcellar")

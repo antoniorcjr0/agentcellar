@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import claude_text, codex_text, make_folder, snapshot, cellar_path, cellar_versions
+from conftest import cellar_path, cellar_versions, claude_text, codex_text, make_folder, snapshot
 
 GOLDEN = Path(__file__).parent / "golden" / "replicate"
 

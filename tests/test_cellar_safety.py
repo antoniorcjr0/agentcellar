@@ -8,25 +8,25 @@ from pathlib import Path
 
 import pytest
 
-from agentcellar.cli import printable
-from agentcellar.models import Agent
 from agentcellar.cellar import (
     CellarError,
     adopt,
+    cellar_key,
     locate,
     record,
     restore,
     sha256_hex,
-    cellar_key,
 )
 from agentcellar.cellar_files import CellarFiles
+from agentcellar.cli import printable
+from agentcellar.models import Agent
 from conftest import (
+    cellar_path,
+    cellar_versions,
     claude_text,
     make_agent,
     make_folder,
     snapshot,
-    cellar_path,
-    cellar_versions,
 )
 
 HOSTILE_NAMES = [
@@ -352,6 +352,6 @@ def test_damaged_record_blocks_only_its_agent(env, command):
 
 
 def test_cellar_and_source_readers_cover_the_same_platforms():
-    from agentcellar import sources, cellar
+    from agentcellar import cellar, sources
 
     assert cellar.READ_AGENT.keys() == sources.READERS.keys()

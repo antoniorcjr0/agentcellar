@@ -4,7 +4,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from agentcellar.models import PLATFORMS, Agent, Skipped, CellarState
+from agentcellar.models import PLATFORMS, Agent, CellarState, Skipped
 
 
 @dataclass(frozen=True)

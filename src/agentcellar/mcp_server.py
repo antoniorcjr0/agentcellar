@@ -11,6 +11,8 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from agentcellar.cellar import CellarError, Resolution, read_cellar, resolve
+from agentcellar.cellar_files import CellarFiles, locked_session
 from agentcellar.find import (
     DEFAULT_LIMIT,
     AgentLookupError,
@@ -23,8 +25,6 @@ from agentcellar.find import (
 from agentcellar.replica_files import apply_plan, load_plan, make_plan, save_plan
 from agentcellar.replicate import Request, render, source_platform
 from agentcellar.sources import SourceError, agentcellar_home, load_agents
-from agentcellar.cellar import Resolution, CellarError, read_cellar, resolve
-from agentcellar.cellar_files import CellarFiles, locked_session
 
 INSTRUCTIONS = (
     "AgentCellar is a local library of agents (Claude Code and Codex definitions). "

@@ -13,16 +13,16 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from agentcellar.models import PLATFORMS, Platform
-from agentcellar.sources import READERS
 from agentcellar.cellar import (
-    DamagedRecord,
     CellarError,
+    DamagedRecord,
     Version,
     check_platform,
     detect_edits,
     sha256_hex,
 )
+from agentcellar.models import PLATFORMS, Platform
+from agentcellar.sources import READERS
 
 LOCK_NAME = "cellar.lock"
 TEMP_PREFIX = ".av-"
