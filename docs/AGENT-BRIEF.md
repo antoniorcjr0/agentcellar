@@ -3,9 +3,9 @@
 A short map for the agents that work on this repository. Read this first; open `ARCHITECTURE.md` or an ADR only for the part you touch. If this file and `ARCHITECTURE.md` disagree, `ARCHITECTURE.md` wins and this file is a bug to report.
 
 ## Layers (a new module must be listed in `tests/test_repo_rules.py` and in `ARCHITECTURE.md`)
-- **Core** (pure logic, no filesystem backend, no `mcp`, no CLI): models, readers, listing, retrieval, find, cellar, mapping, translate, replicate, init_plan, locations.
+- **Core** (pure logic, no filesystem backend, no `mcp`, no CLI): models, readers, listing, retrieval, find, cellar, mapping, translate, replicate, init_plan, locations, agent_map.
 - **Backends** (files): sources, cellar_files, replica_files.
-- **Edge** (environment and subprocesses, no business rules): init_env, locations_fs.
+- **Edge** (environment and subprocesses, no business rules): init_env, locations_fs, map_fs.
 - **Front ends** (thin): cli, mcp_server, ui, ui_pages, ui_html.
 
 ## Rules that break most often

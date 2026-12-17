@@ -18,3 +18,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0014 Where the tools look for agents (Proposed)](0014-where-the-tools-look-for-agents.md)
 - [0015 Codex rules verified, and the trust warning (Proposed)](0015-codex-rules-verified-and-trust.md)
 - [0016 Relevance floor for search (Proposed)](0016-relevance-floor.md)
+- [0017 The map of agents: scope, project and relation (Proposed)](0017-map-of-agents-scope-project-relation.md)
