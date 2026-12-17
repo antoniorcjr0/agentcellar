@@ -19,6 +19,7 @@ from agentcellar.cellar import (
     CellarEntry,
     adopt,
     cellar_key,
+    check_platform,
     read_cellar,
     sha256_hex,
     utc_now,
@@ -26,7 +27,7 @@ from agentcellar.cellar import (
 from agentcellar.cellar_files import TEMP_PREFIX, TEMP_SUFFIX, CellarFiles, atomic_write
 from agentcellar.locations import PLAN_TRUST_NOTE, trust_warning
 from agentcellar.locations_fs import default_target_folder, replication_trust
-from agentcellar.models import Agent, Platform
+from agentcellar.models import PLATFORMS, Agent, Platform
 from agentcellar.replicate import (
     ManifestEntry,
     Plan,
@@ -146,6 +147,32 @@ def _path_of(agent: Agent) -> str:
     return agent.source_path
 
 
+def _holds(home: Path, store: CellarFiles, name: str, platform: Platform) -> bool:
+    if any(e.platform == platform and e.name == name for e in read_cellar(store)):
+        return True
+    return any(a.name == name for a in load_agents(home, platform).agents)
+
+
+def promote_request(
+    home: Path, store: CellarFiles, name: str, to: str | None, platform: str | None
+) -> Request:
+    """The request of `promote`: the user folder, the agent's own platform unless `--to` says."""
+    target = check_platform(to) if to is not None else None
+    source = check_platform(platform) if platform is not None else None
+    if source is None:
+        found = [p for p in PLATFORMS if _holds(home, store, name, p)]
+        if len(found) > 1 and target is not None:
+            found = [p for p in found if p != target]
+        if not found:
+            raise ReplicationError(
+                f"no agent named {name!r} in the cellar or the registered sources"
+            )
+        if len(found) > 1:
+            raise ReplicationError(f"{name!r} exists on both platforms: pass --platform")
+        source = found[0]
+    return Request(name, target or source, source, None, True)
+
+
 def _target_agents(
     home: Path, store: CellarFiles, request: Request, folder: Path
 ) -> tuple[list[Agent], list[str]]:
@@ -191,13 +218,24 @@ def gather(home: Path, store: CellarFiles, request: Request) -> Gathered:
         return Probe(True, regular, digest, manifest.get(path))
 
     adopt = [] if found else store.adopt_paths(request.platform, cellar_key(agent.name))
+    original = _original(agent) if request.promote and request.platform == request.to else b""
     manifest_path = home / MANIFEST_NAME
     inputs = PlanInputs(
         request, agent, found is not None, read_aliases(home, request.to), str(folder),
         agents, warnings, missing, problem, probe,
-        adopt, str(manifest_path), manifest_path.exists(),
+        adopt, str(manifest_path), manifest_path.exists(), original,
     )  # fmt: skip
     return Gathered(inputs, version)
+
+
+def _original(agent: Agent) -> bytes:
+    try:
+        data = Path(agent.source_path).read_bytes()
+    except OSError as exc:
+        raise ReplicationError(f"cannot read {agent.source_path}: {exc}") from exc
+    if sha256_hex(data) != agent.content_hash:
+        raise ReplicationError(f"{agent.source_path} changed while it was read: run it again")
+    return data
 
 
 def make_plan(home: Path, store: CellarFiles, request: Request) -> Plan:
@@ -240,6 +278,8 @@ def apply_plan(
         raise ReplicationError(CHANGED)
     if plan.blocked or plan.target_path is None:
         raise ReplicationError("the plan is blocked: " + "; ".join(plan.blocked))
+    if plan.unchanged:
+        return plan
     manifest = read_manifest(home)  # an invalid manifest stops everything before any write
     version = gathered.cellar_version
     if not gathered.inputs.in_cellar:

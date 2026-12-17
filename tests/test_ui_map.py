@@ -113,14 +113,14 @@ def test_projects_worktrees_and_badges(mapped):
     assert re.search(r"cx.*?only here", beta, re.S)
 
 
-def test_candidates_show_the_command_and_coming_soon(mapped):
+def test_candidates_show_the_command(mapped):
     body = map_body(mapped)
     section = body.split("Candidates to make global")[1]
     assert "<code>agentcellar promote team</code>" in section
     assert "agentcellar promote shared" not in section  # already global
     assert "agentcellar promote diverge" not in section  # the copies differ
-    assert ui_map.PROMOTE_AVAILABLE is False
-    assert "coming soon" in section
+    assert ui_map.PROMOTE_AVAILABLE is True
+    assert "coming soon" not in section
 
 
 def test_name_in_two_projects_with_a_global_copy_is_not_a_candidate(env):

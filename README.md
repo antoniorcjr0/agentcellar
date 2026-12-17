@@ -118,6 +118,13 @@ Preview a translation. `--dry-run` prints the plan and writes nothing:
 agentcellar replicate cv-analyzer --to codex --dry-run
 ```
 
+Make a project agent available everywhere. `promote` copies it, unchanged, into your user folder (`~/.claude/agents` or `$CLAUDE_CONFIG_DIR/agents`; `~/.codex/agents` or `$CODEX_HOME/agents`) after you confirm a plan. The project copy stays; a Claude project agent still wins over the user copy inside its own project:
+
+```bash
+agentcellar promote cv-analyzer --dry-run
+agentcellar promote cv-analyzer --yes
+```
+
 Browse it in a page on your machine:
 
 ```bash
@@ -164,7 +171,7 @@ Most agents live in project folders, and each git worktree of a repository holds
 
 ### The Map page
 
-`agentcellar ui` also serves the map at `/map` (the **Map** link in the navigation), read only. A **Global** band shows your Claude and Codex user agents side by side. Each project is a block with its agents and one badge each: `only here`, `identical to global`, `identical in N projects` or `differs from <project>`. A last section lists the agents that are identical in two or more projects and not global, with the `agentcellar promote <name>` command to copy; the page says it is coming soon until that command exists (the switch is `PROMOTE_AVAILABLE` in `ui_map.py`). The page is built from your registered folders and your user folders, and it never walks the disk, so a folder that is not registered does not appear: run `agentcellar scan` to see it and `agentcellar init` to register it. Filter by platform and by text with the form at the top; no JavaScript is used. The agent page also says where each copy lives. A screenshot will be added here. See [ADR 0018](docs/decisions/0018-web-map-page.md) (Proposed).
+`agentcellar ui` also serves the map at `/map` (the **Map** link in the navigation), read only. A **Global** band shows your Claude and Codex user agents side by side. Each project is a block with its agents and one badge each: `only here`, `identical to global`, `identical in N projects` or `differs from <project>`. A last section lists the agents that are identical in two or more projects and not global, with the `agentcellar promote <name>` command to copy; run it in a terminal (the page runs nothing; the switch is `PROMOTE_AVAILABLE` in `ui_map.py`). The page is built from your registered folders and your user folders, and it never walks the disk, so a folder that is not registered does not appear: run `agentcellar scan` to see it and `agentcellar init` to register it. Filter by platform and by text with the form at the top; no JavaScript is used. The agent page also says where each copy lives. A screenshot will be added here. See [ADR 0018](docs/decisions/0018-web-map-page.md) (Proposed).
 
 ## Use it from Claude Code or Codex
 
@@ -177,7 +184,7 @@ codex mcp add agentcellar -- agentcellar serve
 
 ## Safe by design
 
-- **Your tools' folders are never edited.** AgentCellar reads the folders you register. The only write outside its own home is `replicate`, and only after it shows a plan and you type `y`.
+- **Your tools' folders are never edited.** AgentCellar reads the folders you register. The only writes outside its own home are `replicate` and `promote`, and only after it shows a plan and you type `y`.
 - **Nothing it did not create is overwritten or deleted.** A target file that already exists, or that you edited after AgentCellar wrote it, blocks the plan.
 - **Nothing is lost silently.** Every field of the source appears in the plan as *carried*, *approximated*, *stored only* or *dropped*. The original file is kept byte for byte in the cellar.
 - **Every change is a version.** Edits to a cellar file are detected by SHA-256 and recorded. Restoring never deletes older versions.

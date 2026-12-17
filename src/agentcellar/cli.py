@@ -58,7 +58,7 @@ from agentcellar.locations import (
 from agentcellar.locations_fs import read_locations
 from agentcellar.map_fs import DEFAULT_DEPTH, current_project_root, default_roots, map_roots
 from agentcellar.models import PLATFORMS, Platform, Skipped
-from agentcellar.replica_files import apply_plan, make_plan, read_manifest
+from agentcellar.replica_files import apply_plan, make_plan, promote_request, read_manifest
 from agentcellar.replicate import (
     Plan,
     ReplicationError,
@@ -182,6 +182,15 @@ def build_parser() -> argparse.ArgumentParser:
     replicator.add_argument("--target-dir", metavar="PATH")
     replicator.add_argument("--dry-run", action="store_true")
     replicator.add_argument("--yes", action="store_true")
+
+    promoter = commands.add_parser(
+        "promote", help="copy an agent to the user folder of a tool, after you confirm a plan"
+    )
+    promoter.add_argument("name")
+    promoter.add_argument("--platform", choices=PLATFORMS)
+    promoter.add_argument("--to", choices=PLATFORMS)
+    promoter.add_argument("--dry-run", action="store_true")
+    promoter.add_argument("--yes", action="store_true")
 
     commands.add_parser("serve", help="run the read-only MCP server on stdio")
 
@@ -451,20 +460,30 @@ def run_replicate(args: argparse.Namespace) -> int:
         return 2
     home = agentcellar_home()
     target_dir = str(Path(args.target_dir).resolve()) if args.target_dir else None
-    request = Request(args.name, args.to, source, target_dir)
+    return run_plan(home, Request(args.name, args.to, source, target_dir), args)
+
+
+def run_promote(args: argparse.Namespace) -> int:
+    home = agentcellar_home()
+    with opened_cellar() as store:
+        request = promote_request(home, store, args.name, args.to, args.platform)
+    return run_plan(home, request, args)
+
+
+def run_plan(home: Path, request: Request, args: argparse.Namespace) -> int:
     plan_id = secrets.token_hex(16)
     with opened_cellar() as store:
         plan = make_plan(home, store, request)
         print(render(plan), end="")
         if plan.blocked:
             return 1
-        if args.dry_run:
+        if args.dry_run or plan.unchanged:
             return 0
         if args.yes:
             return finish_replication(apply_plan(home, store, request, plan.fingerprint, plan_id))
     if plan.candidates:
         count = len(plan.candidates)
-        print(f"{count} similar agent(s) listed above exist on {args.to}.")
+        print(f"{count} similar agent(s) listed above exist on {request.to}.")
     print(CONFIRMATION, end="", flush=True)
     answer = sys.stdin.readline().strip()
     if answer != "y":
@@ -475,6 +494,9 @@ def run_replicate(args: argparse.Namespace) -> int:
 
 
 def finish_replication(plan: Plan) -> int:
+    if plan.unchanged:
+        print("nothing to do")
+        return 0
     print(f"{plan.action}d {printable(plan.target_path or '')}")
     return 0
 
@@ -762,6 +784,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_scan(args)
         if args.command == "replicate":
             return run_replicate(args)
+        if args.command == "promote":
+            return run_promote(args)
         if args.command == "serve":
             return run_serve()
         if args.command == "init":

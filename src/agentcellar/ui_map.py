@@ -40,7 +40,7 @@ from agentcellar.ui_html import (
 )
 from agentcellar.ui_pages import MAX_QUERY, Query, View, select
 
-PROMOTE_AVAILABLE = False  # no `agentcellar promote` command exists yet (ADR 0018 D4)
+PROMOTE_AVAILABLE = True  # `agentcellar promote` exists (ADR 0018 D4, ADR 0019)
 RELATION_WORDS = {"unique": "only copy", "identical": "identical", "divergent": "divergent"}
 
 

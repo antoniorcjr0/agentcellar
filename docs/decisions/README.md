@@ -20,3 +20,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0016 Relevance floor for search (Proposed)](0016-relevance-floor.md)
 - [0017 The map of agents: scope, project and relation (Proposed)](0017-map-of-agents-scope-project-relation.md)
 - [0018 The Map page on the web (Proposed)](0018-web-map-page.md)
+- [0019 `promote`: make an agent available everywhere (Proposed)](0019-promote.md)

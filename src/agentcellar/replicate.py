@@ -8,6 +8,7 @@ are read and written by `replica_files.py`. See docs/decisions/0010.
 import hashlib
 import json
 import re
+import shlex
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -17,7 +18,7 @@ from typing import Any
 from agentcellar.cellar import CellarError
 from agentcellar.find import Candidate, QueryError, find
 from agentcellar.models import PLATFORMS, Agent, Platform
-from agentcellar.translate import FieldRow, translate
+from agentcellar.translate import FieldRow, Translation, translate
 
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 EXTENSIONS: dict[Platform, str] = {"claude": ".md", "codex": ".toml"}
@@ -35,6 +36,7 @@ class Request:
     to: Platform
     platform: Platform  # where the agent comes from
     target_dir: str | None = None  # None: the tool's user folder
+    promote: bool = False  # `promote`: only the user folder, same platform copies the bytes
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,7 @@ class PlanInputs:
     adopt_files: Sequence[str] = ()  # what the adopt step creates in the cellar; () when in_cellar
     manifest_path: str = ""
     manifest_exists: bool = False
+    original: bytes = b""  # the agent file as it is; read only for a same-platform promote
 
 
 @dataclass(frozen=True)
@@ -95,10 +98,12 @@ class Plan:
     blocked: tuple[str, ...]
     output: bytes
     files: tuple[tuple[str, str], ...]  # (create or update, path) in the order apply writes them
+    unchanged: bool = False  # promote only: the target already holds these bytes
 
     def canonical(self) -> dict[str, Any]:
+        promote = {"promote": True} if self.request.promote else {}
         return {
-            "request": {"name": self.request.name, "to": self.request.to},
+            "request": {"name": self.request.name, "to": self.request.to, **promote},
             "platform": self.request.platform,
             "source_path": self.source_path,
             "source_sha256": self.source_sha256,
@@ -114,6 +119,7 @@ class Plan:
             "files": [list(f) for f in self.files],
             "blocked": list(self.blocked),
             "output_sha256": hashlib.sha256(self.output).hexdigest(),
+            "unchanged": self.unchanged,
         }
 
     @property
@@ -160,17 +166,66 @@ def target_state(probe: Probe) -> str:
     return "own" if probe.sha256 == probe.manifest_sha256 else "edited"
 
 
+def _quoted(path: str) -> str:
+    return shlex.quote(printable(path))
+
+
+def _conflict(path: str, source: str, same_platform: bool, why: str) -> str:
+    """A promote conflict: how to see the difference and what to do. Never a merge."""
+    show = f"diff -u {_quoted(source)} {_quoted(path)}" if same_platform else f"cat {_quoted(path)}"
+    return (
+        f"{path} {why} and is not touched. See the difference: {show}. Rename the agent (its "
+        "name and its file) in the project and promote again, or remove that file yourself."
+    )
+
+
+def _in_folder(agent: Agent, folder: str) -> bool:
+    return str(PurePath(agent.source_path).parent) == folder
+
+
+def promote_notes(request: Request) -> list[str]:
+    notes = ["the project copy stays where it is: promote does not move or delete it"]
+    if request.to == "claude":
+        notes.append(
+            "inside its own project a Claude project agent still wins over the user copy; the "
+            "user copy applies everywhere else (verified, Claude Code docs, 2026-12-17)"
+        )
+    return notes
+
+
 def build_plan(inputs: PlanInputs) -> Plan:
     request, agent = inputs.request, inputs.agent
-    translation = translate(agent, request.to, inputs.aliases)
+    promote = request.promote
+    same_platform = promote and request.platform == request.to
+    if same_platform:
+        translation = Translation(inputs.original, (), (), (), ())
+    else:
+        translation = translate(agent, request.to, inputs.aliases)
+    digest = hashlib.sha256(translation.output).hexdigest()
     blocked = list(translation.blocked)
-    warnings = list(translation.warnings)
+    warnings = promote_notes(request) if promote else []
+    warnings += translation.warnings
     problem = unsafe_name(request.name)
+    # A user folder is only compared with what is in it: the project copy is the source.
+    pool = [a for a in inputs.target_agents if _in_folder(a, inputs.target_folder)]
+    pool = pool if promote else list(inputs.target_agents)
     path = action = None
+    unchanged = False
     if problem is None:
         path = str(PurePath(inputs.target_folder) / (request.name + EXTENSIONS[request.to]))
-        state = target_state(inputs.probe(path))
-        if state == "foreign":
+        probe = inputs.probe(path)
+        state = target_state(probe)
+        twin = any(a.content_hash == digest for a in pool)
+        if promote and (probe.sha256 == digest or twin):
+            unchanged = True
+        elif state in ("foreign", "edited") and promote:
+            why = (
+                "already exists with different content"
+                if state == "foreign"
+                else ("was created by AgentCellar and edited since")
+            )
+            blocked.append(_conflict(path, agent.source_path, same_platform, why))
+        elif state == "foreign":
             blocked.append(f"{path} exists and was not created by AgentCellar: it is not touched")
         elif state == "edited":
             blocked.append(f"{path} was created by AgentCellar and edited since: it is not touched")
@@ -183,20 +238,29 @@ def build_plan(inputs: PlanInputs) -> Plan:
     if inputs.folder_problem:
         blocked.append(inputs.folder_problem)
     wanted = normalize_name(agent.name)
-    others = [a for a in inputs.target_agents if not (action == "update" and a.source_path == path)]
-    blocked += [
-        f"an agent named {printable(a.name)!r} already exists on {request.to}: "
-        f"{printable(a.source_path)}"
-        for a in others
-        if wanted and normalize_name(a.name) == wanted
-    ]
+    others = [a for a in pool if not (action == "update" and a.source_path == path)]
+    for a in others:
+        if not (wanted and normalize_name(a.name) == wanted) or unchanged:
+            continue
+        if promote and a.source_path == path:  # already reported with the file itself
+            continue
+        if promote:
+            blocked.append(
+                _conflict(a.source_path, agent.source_path, same_platform, "holds the same name")
+            )
+        else:
+            blocked.append(
+                f"an agent named {printable(a.name)!r} already exists on {request.to}: "
+                f"{printable(a.source_path)}"
+            )
+    unchanged = unchanged and not blocked
     try:
         candidates = find(others, f"{agent.name} {agent.description}", SIMILAR_LIMIT).candidates
     except QueryError:  # a name and a description that are both blank
         candidates = ()
     steps: list[str] = []
     files: list[tuple[str, str]] = []
-    if not blocked:
+    if not blocked and not unchanged:
         if not inputs.in_cellar:
             steps.append(
                 f"adopt {agent.platform} {printable(agent.name)!r} from "
@@ -208,6 +272,7 @@ def build_plan(inputs: PlanInputs) -> Plan:
         files += [("create", d) for d in inputs.missing_dirs]
         files.append((str(action), str(path)))
         files.append(("update" if inputs.manifest_exists else "create", inputs.manifest_path))
+    writes = not blocked and not unchanged
     return Plan(
         request,
         agent.source_path,
@@ -217,13 +282,14 @@ def build_plan(inputs: PlanInputs) -> Plan:
         translation.fields,
         translation.inferred,
         tuple(warnings) + tuple(inputs.target_warnings),
-        candidates,
+        () if unchanged else candidates,
         path,
-        None if blocked else action,
-        tuple(inputs.missing_dirs) if not blocked else (),
+        action if writes else None,
+        tuple(inputs.missing_dirs) if writes else (),
         tuple(blocked),
         translation.output,
         tuple(files),
+        unchanged,
     )
 
 
@@ -236,12 +302,18 @@ def _table(rows: Sequence[tuple[str, ...]]) -> list[str]:
 def render(plan: Plan) -> str:
     request = plan.request
     where = "the cellar copy" if plan.in_cellar else "a registered source, adopted first"
+    verb = "promote" if request.promote else "replicate"
     lines = [
-        f"replicate {request.platform} {printable(request.name)!r} to {request.to}",
+        f"{verb} {request.platform} {printable(request.name)!r} to {request.to}",
         f"source: {printable(plan.source_path)} ({where})",
     ]
+    if request.promote and plan.target_path:
+        lines.append(f"target: {printable(plan.target_path)} (the {request.to} user folder)")
+    if plan.unchanged:
+        lines.append("nothing to do: the user folder already holds this content")
     if plan.steps:
         lines += ["", "steps:"] + [f"  {n}. {s}" for n, s in enumerate(plan.steps, start=1)]
+    same_platform = request.promote and request.platform == request.to
     rows = [COLUMNS] + [
         (
             printable(f.field),
@@ -251,7 +323,10 @@ def render(plan: Plan) -> str:
         )
         for f in plan.fields
     ]
-    lines += ["", "fields:"] + _table(rows)
+    if same_platform:
+        lines += ["", "fields: none, the file is copied as it is"]
+    else:
+        lines += ["", "fields:"] + _table(rows)
     if plan.inferred:
         lines += ["", "reported, not generated (inferred, not verified):"]
         lines += [f"  {f.field} -> {f.target}: {f.reason}" for f in plan.inferred]
@@ -281,8 +356,11 @@ def unpaired(
     """(platform, name) of the agents that exist on one platform only (D26)."""
     agents = list(agents)
     names = {p: {normalize_name(a.name) for a in agents if a.platform == p} for p in PLATFORMS}
-    linked = {(e.source_platform, e.source_name) for e in manifest if exists(e.path)}
-    created = {e.path for e in manifest}
+    # A copy with the extension of its own platform (promote) is not a pair on the other one.
+    own_suffix: dict[str, str] = {k: v for k, v in EXTENSIONS.items()}
+    pairs = [e for e in manifest if PurePath(e.path).suffix != own_suffix.get(e.source_platform)]
+    linked = {(e.source_platform, e.source_name) for e in pairs if exists(e.path)}
+    created = {e.path for e in pairs}
     result: set[tuple[Platform, str]] = set()
     for agent in agents:
         other = next(p for p in PLATFORMS if p != agent.platform)
