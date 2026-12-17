@@ -227,6 +227,7 @@ def test_the_page_shows_the_same_warning(env, monkeypatch, state):
     body = "".join(plan_sections(build_plan(inputs)))
     section = re.search(r"<h2>Warnings</h2>.*?</ul>", body, re.S)
     text = section.group(0) if section else ""
+    # The trusted golden is empty on purpose: no Warnings section is rendered.
     check_golden(env, f"preview_{state.replace(' ', '_')}.html", text)
     assert (TRUST_WARNING in text) == (state != "trusted")
 

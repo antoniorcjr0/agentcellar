@@ -3,7 +3,7 @@
 - **Status:** Proposed (2026-12-17). Amends [0014](0014-where-the-tools-look-for-agents.md) D2, D6 and D7 and answers its open questions 1 to 3; 0014 is not edited. Relies on [0004](0004-agents-as-files-from-sources.md), [0007](0007-writing-into-other-tools-folders.md), [0010](0010-translation-and-replication.md), [0012](0012-guided-setup-init.md) and [0013](0013-web-interface-stage-a.md).
 - **Context:** On 2026-12-17 the owner approved one run of the real Codex (0.171.0, Linux): temporary `CODEX_HOME`, `codex exec -s read-only`, test agents holding a unique marker, one run per case. So this is a strong signal, not statistics. Results: a file made by `replicate` (hyphen in the name, tool restriction as instruction text) loads; the personal folder loads; `.codex/agents` of a project loads only when the project is trusted (otherwise Codex prints "Untrusted project-local configuration is disabled"); the folder is read recursively; Codex walks up to the repository root (one with `.git`); a project agent beats a personal one of the same name; the identity is the `name` field; a file without `developer_instructions` is hidden with no message. Trust is stored in `$CODEX_HOME/config.toml` as `[projects."<path>"]` with `trust_level = "trusted"`.
 - **Decision:**
-  - **D1 Status text.** One constant, `VERIFIED = "verified (Codex 0.171.0, 2026-12-17)"`, in `locations.py`. Anything else is `inferred`.
+  - **D1 Status text.** One constant, `VERIFIED = "verified (Codex 0.171.0, 2026-12-17)"`, in `models.py`, re-exported by `locations.py`. Anything else is `inferred`.
   - **D2 Rules (amends 0014 D2, D6, D7).** Verified: project folder read recursively; walk-up to a `.git` root; project over personal; identity is `name`; a file without `developer_instructions` is hidden. Inferred: a root without `.git` (then the current directory only), subfolders of the personal folder, the nearest among nested ancestors, the same name twice in one tree. The depth, symlink and skip guards of 0014 D6 now apply to Codex folders too.
   - **D3 Trust root.** The repository root (0014 D4), else the current directory. All Codex project folders of one run share it. The personal folder has no trust state.
   - **D4 Reading the configuration.** The file is `<CODEX_HOME if set and not empty, else ~/.codex>/config.toml`, read with `tomllib` in `locations_fs.py`, opened `rb`. Only `projects.<key>.trust_level` strings are used; everything else is dropped at once and never stored, printed or sent. AgentCellar never writes this file or any Codex setting.
@@ -24,6 +24,6 @@
   - Show an error when the configuration is unreadable (rejected: `unknown` is enough, and the file may hold secrets).
 - **Consequences:**
   - `Probe` gains `trust` and `hidden`. `locations_fs.py` reads one more file, read-only.
-  - `replicate`, `init` and the web preview call the same warning text.
+  - `replicate` and `init` show the warning text. The plan code is shared with the web preview, but `/agent/<p>/<n>/to/codex` always targets the personal folder, which has no trust state, so the page does not show the warning today. A project target for the page is a possible later step (stage B).
   - A project under a trusted parent folder shows `not trusted` until a test says otherwise.
   - The recorded lab run is evidence only for Codex 0.171.0.
