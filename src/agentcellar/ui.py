@@ -18,8 +18,10 @@ from typing import cast
 from urllib.parse import parse_qsl, unquote
 
 from agentcellar.models import PLATFORMS, Platform
+from agentcellar.quality_rules import RULE_BY_ID
+from agentcellar.quality_view import LEVEL_FILTERS
 from agentcellar.sources import agentcellar_home
-from agentcellar.ui_html import Html, Page, element, layout, link, page
+from agentcellar.ui_html import Html, Page, element, join, layout, link, page
 from agentcellar.ui_map import map_page, scope_section
 from agentcellar.ui_pages import (
     MAX_QUERY,
@@ -36,6 +38,7 @@ from agentcellar.ui_pages import (
     status_page,
     version_page,
 )
+from agentcellar.ui_quality import about_page, level_map, quality_page, quality_section
 
 HOST = "127.0.0.1"
 MAX_PATH_BYTES = 2048
@@ -76,11 +79,20 @@ def parse_query(text: str) -> Query:
         found.get("q", ""),
         found.get("from", ""),
         found.get("to", ""),
+        found.get("level", ""),
+        found.get("rule", ""),
+        found.get("stale", ""),
     )
     if query.platform not in ("", *PLATFORMS):
         raise Reject(400, "platform must be claude or codex")
     if query.cellar not in ("", "only", "not"):
         raise Reject(400, "cellar must be only or not")
+    if query.level not in ("", *LEVEL_FILTERS):
+        raise Reject(400, "level must be L3, L2, L1, L0, L0 not reached or none")
+    if query.rule not in ("", *RULE_BY_ID):
+        raise Reject(400, "rule must be a rule id such as Q01")
+    if query.stale not in ("", "only"):
+        raise Reject(400, "stale must be only")
     if len(query.q) > MAX_QUERY:
         raise Reject(400, f"the search text is longer than {MAX_QUERY} characters")
     return query
@@ -142,9 +154,15 @@ def dispatch(target: str, home: Path) -> Response:
         "setup": lambda view: setup_page(view, home),
     }
     if segments == ["map"]:
-        return html_response(map_page(load_view(home), query), home)
+        view = load_view(home)
+        return html_response(map_page(view, query, level_map(view, home)), home)
+    if segments == ["quality"]:
+        return html_response(quality_page(load_view(home), home, query), home)
+    if segments == ["quality", "about"]:
+        return html_response(about_page(), home)
     if not segments:
-        return html_response(list_page(load_view(home), query), home)
+        view = load_view(home)
+        return html_response(list_page(view, query, level_map(view, home)), home)
     if len(segments) == 1 and segments[0] in pages:
         return html_response(pages[segments[0]](load_view(home)), home)
     if segments[0] == "agent" and len(segments) in (3, 4, 5) and segments[1] in PLATFORMS:
@@ -152,9 +170,10 @@ def dispatch(target: str, home: Path) -> Response:
         shape = tuple(segments[3:4])
         if len(segments) == 3:
             view = load_view(home)
-            return html_response(
-                detail_page(view, platform, name, scope_section(view, platform, name)), home
+            scope = join(
+                [scope_section(view, platform, name), quality_section(view, home, platform, name)]
             )
+            return html_response(detail_page(view, platform, name, scope), home)
         if shape == ("diff",) and len(segments) == 4:
             return html_response(diff_page(load_view(home), platform, name, query), home)
         if shape == ("v",) and len(segments) == 5:

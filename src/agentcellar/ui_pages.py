@@ -66,6 +66,7 @@ from agentcellar.ui_html import (
     code,
     element,
     join,
+    level_mark,
     link,
     mark,
     page,
@@ -97,6 +98,17 @@ class Query:
     q: str = ""
     frm: str = ""  # `from`, for the diff route
     to: str = ""
+    level: str = ""  # the filters of /quality
+    rule: str = ""
+    stale: str = ""
+
+
+@dataclass(frozen=True)
+class Levels:
+    """The level of each agent as `check` computes it, for the list and the Map page."""
+
+    by_name: dict[tuple[str, str], str]
+    by_path: dict[tuple[str, str], str]
 
 
 # -- what is read ---------------------------------------------------------------------------
@@ -258,7 +270,7 @@ def note_mark(note: str) -> Html:
     return mark(note, kind)
 
 
-def rows_table(rows: list[Row]) -> Html:
+def rows_table(rows: list[Row], levels: Levels | None = None) -> Html:
     cells: list[list[object]] = [
         [
             agent_link(r.agent.platform, r.agent.name),
@@ -269,10 +281,16 @@ def rows_table(rows: list[Row]) -> Html:
                 ([mark("source differs", "warn")] if r.source_differs else [])
                 + [note_mark(n) for n in r.notes]
             ),
+            *(
+                [level_mark(levels.by_name[r.agent.platform, r.agent.name])]
+                if levels and (r.agent.platform, r.agent.name) in levels.by_name
+                else ([""] if levels else [])
+            ),
         ]
         for r in rows
     ]
-    return table(("Name", "Platform", "Description", "Cellar", "Source"), cells)
+    headers = ("Name", "Platform", "Description", "Cellar", "Source")
+    return table(headers + (("Level",) if levels else ()), cells)
 
 
 def matched_text(tokens: list[str], copies: list[Agent]) -> str:
@@ -334,7 +352,7 @@ def search_results(view: View, query: Query) -> Html:
     )
 
 
-def list_page(view: View, query: Query) -> Page:
+def list_page(view: View, query: Query, levels: Levels | None = None) -> Page:
     parts = [
         element("h1", "Agents"),
         element("p", summary_line(view), cls="counts"),
@@ -357,7 +375,7 @@ def list_page(view: View, query: Query) -> Page:
         )
         rows = [r for r in listing.rows if keeps(r.agent.platform, r.in_cellar, query)]
         parts.append(
-            rows_table(rows)
+            rows_table(rows, levels)
             if rows
             else element(
                 "p",

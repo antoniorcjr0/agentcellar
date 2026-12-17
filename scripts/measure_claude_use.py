@@ -32,9 +32,7 @@ def listing(folder: Path) -> list[str]:
     return rows
 
 
-def run_prompt(
-    prompt: str, config: Path, env: dict[str, str], model: str, cap: float, cwd: Path
-):
+def run_prompt(prompt: str, config: Path, env: dict[str, str], model: str, cap: float, cwd: Path):
     command = [
         "claude", "-p", prompt,
         "--model", model,
@@ -48,9 +46,7 @@ def run_prompt(
     ]  # fmt: skip
     # An empty cwd keeps this repository's CLAUDE.md and project subagents out of the run, so
     # the measurement sees the server instructions alone.
-    done = subprocess.run(
-        command, env=env, cwd=cwd, capture_output=True, text=True, timeout=180
-    )
+    done = subprocess.run(command, env=env, cwd=cwd, capture_output=True, text=True, timeout=180)
     tools: list[str] = []
     cost = 0.0
     for line in done.stdout.splitlines():

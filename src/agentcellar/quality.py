@@ -81,11 +81,24 @@ class NotLoaded:
 
 
 @dataclass(frozen=True)
+class Pair:
+    """Two agents of one platform that rule Q06 reports as competing."""
+
+    platform: Platform
+    first_name: str
+    first_path: str
+    second_name: str
+    second_path: str
+    score: float
+
+
+@dataclass(frozen=True)
 class Report:
     agents: tuple[AgentResult, ...]
     not_loaded: tuple[NotLoaded, ...]
     notes: tuple[str, ...]
     nothing_registered: bool
+    pairs: tuple[Pair, ...] = ()
 
 
 def _finding(rule_id: str, *evidence: str) -> Finding:
@@ -206,8 +219,20 @@ def build_report(
     findings = [_own_findings(a) for a in ordered]
     blocked = [any(f.rule.severity == "warn" for f in own) for own in findings]
     seen_by: dict[int, int] = {}
+    pairs: list[Pair] = []
     for i, j, score in competing(ordered, divergent):
         blocked[i] = blocked[j] = True
+        a, b = ordered[i], ordered[j]
+        pairs.append(
+            Pair(
+                a.platform,
+                shown(a.name),
+                shown(a.source_path),
+                shown(b.name),
+                shown(b.source_path),
+                score,
+            )
+        )
         owner, other = (i, j) if chosen[i] or not chosen[j] else (j, i)
         rival = ordered[other]
         seen_by.setdefault(other, owner)
@@ -264,6 +289,7 @@ def build_report(
         tuple(_not_loaded(skipped)) if name is None else (),
         tuple(shown(n) for n in (*notes, *skipped_notes)),
         nothing_registered,
+        tuple(pairs),
     )
 
 

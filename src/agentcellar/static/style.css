@@ -254,3 +254,25 @@ table.diff tr td.gap { background: var(--bg-band); }
   table.diff th, table.diff td { padding-left: var(--space-1); padding-right: var(--space-1); }
   table.diff th { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* Quality pages (ADR 0023). A level and a severity are text first; the shape only adds to it. */
+.lvl::before, .sev::before { margin-right: var(--space-1); font-weight: 400; }
+.lvl-l3::before { content: "\25C6"; }
+.lvl-l2::before { content: "\25A0"; }
+.lvl-l1::before { content: "\25B2"; }
+.lvl-l0::before { content: "\25CB"; }
+.lvl-none::before { content: "\2715"; }
+.sev-warn::before { content: "\25B2"; }
+.sev-info::before { content: "\25CF"; }
+.ladder { list-style: none; padding-left: 0; border-left: 4px solid var(--line); }
+.ladder .rung { margin: 0; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); }
+.ladder .rung.reached { background: var(--bg-ok); }
+.ladder .rung.stale { background: var(--bg-warn); }
+.ladder .rung.not-reached { background: var(--bg-bad); }
+.ladder .rung.not-measured { color: var(--text-muted); }
+.box { margin: var(--space-2) 0; padding: var(--space-1) var(--space-3); background: var(--bg-raised); border: 1px solid var(--line); }
+.bars { list-style: none; padding-left: 0; }
+.bars li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.bars meter { max-width: 100%; }
+details { margin: var(--space-2) 0; }
+summary { cursor: pointer; font-weight: 600; }

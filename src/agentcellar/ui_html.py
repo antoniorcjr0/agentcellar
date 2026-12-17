@@ -16,6 +16,7 @@ DESCRIPTION_WIDTH = 120
 NAV = (
     ("/", "Agents"),
     ("/map", "Map"),
+    ("/quality", "Quality"),
     ("/pairs", "Pairs"),
     ("/status", "Status"),
     ("/setup", "Setup"),
@@ -154,6 +155,13 @@ def agent_link(platform: str, name: str) -> Html:
 def mark(text: str, kind: str) -> Html:
     """A status word with a class. The word carries the meaning; the color only helps."""
     return element("span", text, cls=f"mark {kind}")
+
+
+def level_mark(level: str) -> Html:
+    """A level as text first (`[L2]`); the class only adds a shape and a color."""
+    kind = {"L3": "ok", "L2": "ok", "L1": "info", "L0": "warn"}.get(level, "bad")
+    shape = level.split()[0].lower() if level.startswith("L") and " " not in level else "none"
+    return element("span", f"[{level}]", cls=f"mark {kind} lvl lvl-{shape}")
 
 
 def cellar_mark(in_cellar: bool, differs: bool) -> Html:

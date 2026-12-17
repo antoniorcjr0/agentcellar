@@ -31,6 +31,7 @@ MAX_PATTERN = 500
 MAX_TEXT = 20 * 1024  # what a grader looks at, and what a stored transcript keeps (ADR 0022 D2)
 MAX_DEPTH = 6  # mapping, tasks, task, graders, grader, and the list or mapping inside it
 MAX_RUNS = 60
+EXCERPT = 500  # characters of a transcript kept for the web page
 SCHEMA = 1
 KIND = "tasks"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
@@ -538,6 +539,7 @@ class StoredTask:
     scored: bool
     passed: int
     trials: int
+    excerpt: str = ""  # the start of the first trial's transcript, for the web page
 
 
 @dataclass(frozen=True)
@@ -565,6 +567,13 @@ def _count(data: dict[str, Any], key: str, low: int) -> int:
     return value
 
 
+def _excerpt(entry: dict[str, Any]) -> str:
+    runs = entry.get("runs")
+    first = runs[0] if isinstance(runs, list) and runs else None
+    text = first.get("transcript") if isinstance(first, dict) else None
+    return text[:EXCERPT] if isinstance(text, str) else ""
+
+
 def stored_tasks_from_dict(data: Any, suffix: int) -> StoredTasks:
     if not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("kind") != KIND:
         raise ResultError("not a task result of this version")
@@ -579,7 +588,9 @@ def stored_tasks_from_dict(data: Any, suffix: int) -> StoredTasks:
         passed = _count(entry, "passed", 0)
         if passed > trials:
             raise ResultError("a task entry passed more trials than it ran")
-        tasks.append(StoredTask(_string(entry, "id"), entry["scored"], passed, trials))
+        tasks.append(
+            StoredTask(_string(entry, "id"), entry["scored"], passed, trials, _excerpt(entry))
+        )
     return StoredTasks(
         _string(data, "tool"),
         _string(data, "tool_version"),

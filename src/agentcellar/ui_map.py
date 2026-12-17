@@ -32,13 +32,14 @@ from agentcellar.ui_html import (
     code,
     element,
     join,
+    level_mark,
     link,
     mark,
     page,
     table,
     void,
 )
-from agentcellar.ui_pages import MAX_QUERY, Query, View, select
+from agentcellar.ui_pages import MAX_QUERY, Levels, Query, View, select
 
 PROMOTE_AVAILABLE = True  # `agentcellar promote` exists (ADR 0018 D4, ADR 0019)
 RELATION_WORDS = {"unique": "only copy", "identical": "identical", "divergent": "divergent"}
@@ -151,7 +152,9 @@ def _badge(view: View, platform: str, text: str, other: Occurrence | None) -> Ht
     )
 
 
-def _project_block(view: View, found: AgentMap, project: Project, query: Query) -> Html | None:
+def _project_block(
+    view: View, found: AgentMap, project: Project, query: Query, levels: Levels | None
+) -> Html | None:
     name = project_name(project)
     rows = [a for a in project_agents(found, project) if _kept(query, a.platform, a.name, name)]
     if not rows:
@@ -166,6 +169,11 @@ def _project_block(view: View, found: AgentMap, project: Project, query: Query) 
             badge(a.platform),
             " ",
             _badge(view, a.platform, a.badge, a.other),
+            *(
+                [" ", level_mark(level)]
+                if levels and (level := levels.by_path.get((a.platform, a.path)))
+                else []
+            ),
         )
         for a in rows
     ]
@@ -200,7 +208,7 @@ def _candidates(view: View, found: AgentMap, query: Query) -> Html:
     return join([*parts, table(("Name", "Platform", "Projects", "Command to copy"), rows)])
 
 
-def map_page(view: View, query: Query) -> Page:
+def map_page(view: View, query: Query, levels: Levels | None = None) -> Page:
     found, ignored = map_of(view)
     counts = map_counts(found)
     notes = [
@@ -225,7 +233,7 @@ def map_page(view: View, query: Query) -> Page:
             )
         )
     notes += [element("p", shown(w), cls="warning") for w in found.warnings]
-    blocks = [_project_block(view, found, p, query) for p in found.projects]
+    blocks = [_project_block(view, found, p, query, levels) for p in found.projects]
     shown_blocks = [b for b in blocks if b is not None]
     projects = (
         element("ul", *[element("li", b) for b in shown_blocks])

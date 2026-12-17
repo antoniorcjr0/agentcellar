@@ -121,6 +121,7 @@ CORE: list[str] = [
     "quality.py",
     "routing.py",
     "tasks.py",
+    "quality_view.py",
 ]
 # Modules that are not core: the package root, backends, edge adapters and front ends.
 EDGES = {
@@ -134,6 +135,7 @@ EDGES = {
     "ui_pages.py",
     "ui_html.py",
     "ui_map.py",
+    "ui_quality.py",
     "init_env.py",
     "locations_fs.py",
     "map_fs.py",

@@ -23,6 +23,7 @@ import agentcellar.ui as ui
 import agentcellar.ui_html as ui_html
 import agentcellar.ui_map as ui_map
 import agentcellar.ui_pages as ui_pages
+import agentcellar.ui_quality as ui_quality
 from agentcellar.cellar import cellar_key
 from agentcellar.cellar_files import CellarFiles
 from agentcellar.cli import build_parser
@@ -592,7 +593,7 @@ WRITING_NAMES = {
 WRITING_CALLS = {"write_text", "write_bytes", "unlink", "mkdir", "replace", "rename", "rmtree"}
 
 
-UI_MODULES = (ui, ui_html, ui_map, ui_pages)
+UI_MODULES = (ui, ui_html, ui_map, ui_pages, ui_quality)
 
 
 def ui_trees() -> list[ast.Module]:
