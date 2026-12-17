@@ -142,12 +142,14 @@ def _registered(output: str) -> bool:
     )
 
 
-def find_tool(name: str) -> Tool:
+def find_tool(name: str, check: bool = True) -> Tool:
     forms = MCP_FORMS[name]
     executable = shutil.which(name)
     state: ToolState = "unknown"
     detail = ""
-    if executable is not None:
+    if executable is not None and not check:
+        detail = "not checked in a dry run"
+    elif executable is not None:
         code, output = run_tool([executable, *forms["list"][1:]])
         if code == 0:
             state = "registered" if _registered(output) else "not registered"
@@ -163,6 +165,7 @@ def discover(
     running: Path,
     skip_sources: bool = False,
     skip_mcp: bool = False,
+    check_tools: bool = True,
 ) -> Findings:
     """Read-only: the folders, the tools and whether the program being run is the one on PATH."""
     folders: list[Folder] = []
@@ -175,7 +178,7 @@ def discover(
     on_path = shutil.which(SERVER_NAME)
     can_register = on_path is not None and Path(on_path).resolve() == running
     if not skip_mcp:
-        tools = [find_tool(name) for name in MCP_FORMS]
+        tools = [find_tool(name, check_tools) for name in MCP_FORMS]
     return Findings(
         tuple(folders),
         tuple(registered),

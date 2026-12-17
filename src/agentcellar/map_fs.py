@@ -51,6 +51,22 @@ def default_roots(user_home: Path, cwd: Path) -> list[Path]:
     return found or [cwd]
 
 
+def current_project_root(user_home: Path, cwd: Path, roots: Sequence[Path]) -> Path | None:
+    """The git root of `cwd` when no root already covers it, so `init` can offer it too. The
+    home folder itself is never offered."""
+    home = _resolve(user_home)
+    for folder in (cwd, *cwd.parents):
+        found = _git_at(folder)
+        if found is None:
+            continue
+        if not isinstance(found, ProjectRef) or found.checkout == home:
+            return None
+        top = Path(found.checkout)
+        covered = any(r.resolve() == top or r.resolve() in top.parents for r in roots)
+        return None if covered else top
+    return None
+
+
 def user_folders(environ: Mapping[str, str], user_home: str) -> list[UserFolder]:
     """The user folder of each tool, where the tool looks (ADR 0017 D3). A default folder that
     a variable moved away from is not listed: the tool does not look there."""

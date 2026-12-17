@@ -82,6 +82,12 @@ Proposed folders (nothing is registered until you confirm)
   2. Claude Code ~/Projects/app/.claude/agents (project ~/Projects/app): 4 agents
 Register which folders? [all, global, none, or numbers such as 1 3 5; Enter = all]: all
 Register these 2 folders? [y/N] y
+...
+Changed
+  registered ~/.claude/agents
+  registered ~/Projects/app/.claude/agents
+To undo: agentcellar sources remove <folder>
+...
 Registered 6 agents in 2 folders (1 project).
 Next: agentcellar list, agentcellar ui
 ```

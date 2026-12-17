@@ -56,7 +56,7 @@ from agentcellar.locations import (
     where_text,
 )
 from agentcellar.locations_fs import read_locations
-from agentcellar.map_fs import DEFAULT_DEPTH, default_roots, map_roots
+from agentcellar.map_fs import DEFAULT_DEPTH, current_project_root, default_roots, map_roots
 from agentcellar.models import PLATFORMS, Platform, Skipped
 from agentcellar.replica_files import apply_plan, make_plan, read_manifest
 from agentcellar.replicate import (
@@ -594,7 +594,10 @@ def choose_roots(args: argparse.Namespace, ask_user: bool) -> list[str] | None:
     """The roots to scan; None when the owner ended the input without answering."""
     if args.roots:
         return list(args.roots)
-    detected = [str(p) for p in default_roots(Path.home(), Path.cwd())]
+    found = default_roots(Path.home(), Path.cwd())
+    if project := current_project_root(Path.home(), Path.cwd(), found):
+        found.append(project)  # the owner can drop it at the prompt
+    detected = [str(p) for p in found]
     if not ask_user:
         return detected
     print("Folders to scan for agents (read only):")
@@ -644,7 +647,9 @@ def run_init_map(args: argparse.Namespace, home: Path) -> int:
             print("nothing changed: no answer")
             return 0
         picked = chosen
-    found = discover(home, Path.home(), Path.cwd(), running_executable(), True, args.skip_mcp)
+    found = discover(
+        home, Path.home(), Path.cwd(), running_executable(), True, args.skip_mcp, not args.dry_run
+    )
     found = replace(
         found,
         folders=folders_of(picked),
@@ -691,6 +696,8 @@ def run_init_map(args: argparse.Namespace, home: Path) -> int:
 
 def run_init(args: argparse.Namespace) -> int:
     home = agentcellar_home()
+    if args.roots and (args.skip_scan or args.skip_sources):
+        print("warning: --roots is ignored with --skip-scan or --skip-sources", file=sys.stderr)
     if not args.skip_scan and not args.skip_sources:
         return run_init_map(args, home)
     findings = discover(

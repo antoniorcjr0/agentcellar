@@ -132,6 +132,33 @@ def test_the_table_shows_50_projects_and_the_list_shows_all(world):
     assert out.count("(project ") == 52 and "  52. " in out
 
 
+def test_dry_run_runs_no_program_and_says_the_tools_were_not_checked(world):
+    world.tool("claude")
+    world.tool("codex")
+    work = typical(world.env)
+    code, out, _ = init(world, "--dry-run", "--roots", str(work))
+    assert code == 0 and world.calls() == []
+    assert "tool claude: found at" in out and "not checked in a dry run" in out
+
+
+def test_the_current_project_outside_the_roots_is_offered_and_can_be_dropped(world):
+    projects = make_folder(world.env.home / "Projects", {})
+    app = make_folder(world.env.root / "elsewhere" / "app" / ".git", {}).parent
+    folder = agents(app, {"a.md": claude_text("a")})
+    world.monkeypatch.chdir(app)
+    code, out, _ = init(world, "--skip-mcp", stdin="\nall\nn\n", tty=True)
+    assert f"  {projects}\n  {app}\n" in out and "Proposed folders" in out
+    assert paths(world) == []  # offered, but nothing registered without `y`
+    code, out, _ = init(world, "--skip-mcp", stdin=f"{projects}\n", tty=True)
+    assert code == 0 and paths(world) == [] and str(folder) not in out
+
+
+def test_roots_with_skip_scan_warns(world):
+    work = typical(world.env)
+    _, _, err = init(world, "--dry-run", "--skip-mcp", "--skip-scan", "--roots", str(work))
+    assert "--roots is ignored" in err
+
+
 def test_skip_sources_does_not_scan(world):
     typical(world.env)
     _, out, _ = init(world, "--dry-run", "--skip-sources", "--skip-mcp")
@@ -312,4 +339,4 @@ def test_sixty_folders_of_fifty_agents_register_and_list_quickly(world, monkeypa
     assert (
         code == 0 and len(registered(world)) == 60 and json.loads(out)["summary"]["claude"] == 3000
     )
-    assert elapsed < 30, f"{elapsed:.1f}s"  # heuristic bound; the run takes a few seconds
+    assert elapsed < 30, f"{elapsed:.1f}s"  # heuristic bound; 12.6 s measured alone
