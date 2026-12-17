@@ -1,0 +1,200 @@
+"""The filesystem side of the agent map (ADR 0017). It only reads and runs no program.
+
+The walk never follows a symbolic link. Git is understood from its files alone: a `.git`
+directory, or a `.git` file whose `gitdir:` line leads to a directory with a `commondir` file.
+"""
+
+import os
+import stat
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from agentcellar.agent_map import Folder, ProjectRef, UserFolder
+from agentcellar.locations import personal_agents_folder
+from agentcellar.models import Agent, Platform, Skipped
+from agentcellar.sources import Source, scan_source
+
+SKIP_NAMES = frozenset(
+    {
+        ".git",
+        "node_modules",
+        ".venv",
+        "venv",
+        "__pycache__",
+        "dist",
+        "build",
+        "target",
+        ".cache",
+        ".npm",
+        ".cargo",
+        ".rustup",
+        ".local",
+    }
+)
+DEFAULT_DEPTH = 6  # heuristic (ADR 0017 D7)
+DEFAULT_CAP = 200_000  # heuristic (ADR 0017 D7)
+DEFAULT_ROOT_NAMES = ("Projects", "orca/workspaces", "code", "src", "dev", "work", "repos")
+PLATFORM_FOLDERS: dict[str, Platform] = {".claude": "claude", ".codex": "codex"}
+GIT_FILE_LIMIT = 4096
+
+
+@dataclass
+class WalkResult:
+    folders: list[Folder] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    visited: int = 0
+
+
+def default_roots(user_home: Path, cwd: Path) -> list[Path]:
+    found = [user_home / name for name in DEFAULT_ROOT_NAMES if (user_home / name).is_dir()]
+    return found or [cwd]
+
+
+def user_folders(environ: Mapping[str, str], user_home: str) -> list[UserFolder]:
+    """The user folders of both tools. A default folder that a variable moved away from counts
+    too when it exists: it is a user folder, never a project (ADR 0017 D3)."""
+    result: list[UserFolder] = []
+    for tool, default in (("claude", ".claude"), ("codex", ".codex")):
+        platform: Platform = "claude" if tool == "claude" else "codex"
+        folder, variable = personal_agents_folder(platform, environ, user_home)
+        result.append(UserFolder(platform, folder, variable))
+        fallback = str(Path(user_home) / default / "agents")
+        if variable is not None and fallback != folder and Path(fallback).is_dir():
+            result.append(UserFolder(platform, fallback, None))
+    return result
+
+
+def walk(
+    roots: Sequence[Path], max_depth: int = DEFAULT_DEPTH, cap: int = DEFAULT_CAP
+) -> WalkResult:
+    """Find the `agents` folders of `.claude` and `.codex` below the roots, in sorted order."""
+    result = WalkResult()
+    seen: set[str] = set()
+    too_deep = 0
+    for given in roots:
+        root = given.resolve()
+        pending: list[tuple[str, int]] = [(str(root), 0)]
+        while pending:
+            if result.visited >= cap:
+                result.warnings.append(
+                    f"stopped early: the limit of {cap} folders was reached; "
+                    "some folders were not visited"
+                )
+                return _finish(result, too_deep, max_depth)
+            path, depth = pending.pop()
+            result.visited += 1
+            try:
+                with os.scandir(path) as entries:
+                    listing = sorted(entries, key=lambda e: e.name)
+            except OSError as exc:
+                result.warnings.append(f"cannot read the folder {path}: {exc.strerror or exc}")
+                continue
+            parent_platform = PLATFORM_FOLDERS.get(os.path.basename(path))
+            children: list[tuple[str, int]] = []
+            for entry in listing:
+                try:
+                    if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+                        continue
+                except OSError:
+                    continue
+                if parent_platform is not None and entry.name == "agents":
+                    if entry.path not in seen:
+                        seen.add(entry.path)
+                        result.folders.append(Folder(parent_platform, entry.path, str(root)))
+                elif entry.name in SKIP_NAMES:
+                    continue
+                elif depth >= max_depth:
+                    too_deep += 1
+                else:
+                    children.append((entry.path, depth + 1))
+            pending.extend(reversed(children))  # the first child is read first
+    return _finish(result, too_deep, max_depth)
+
+
+def _finish(result: WalkResult, too_deep: int, max_depth: int) -> WalkResult:
+    if too_deep:
+        result.warnings.append(
+            f"stopped at depth {max_depth} in {too_deep} folder{'' if too_deep == 1 else 's'}; "
+            "folders below were not visited (use --max-depth)"
+        )
+    result.folders.sort(key=lambda f: f.path)
+    return result
+
+
+def _read_line(path: Path) -> str | None:
+    """The first line of a small file, or None. Only the first bytes are read."""
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(GIT_FILE_LIMIT)
+    except OSError:
+        return None
+    return data.decode("utf-8", "replace").splitlines()[0].strip() if data.strip() else None
+
+
+def _resolve(path: Path) -> str:
+    try:
+        return str(path.resolve())
+    except (OSError, RuntimeError):
+        return str(path)
+
+
+def _git_at(folder: Path) -> ProjectRef | str | None:
+    """The project of the working tree at `folder`; a message when `.git` is not usable; None
+    when `folder` has no `.git`."""
+    dot_git = folder / ".git"
+    try:
+        mode = os.lstat(dot_git).st_mode
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        return f"cannot read {dot_git}: {exc.strerror or exc}"
+    if stat.S_ISDIR(mode):
+        return ProjectRef(_resolve(dot_git), _resolve(folder), False, True)
+    if not stat.S_ISREG(mode):
+        return f"{dot_git} is not a plain file or folder, so it was not followed"
+    line = _read_line(dot_git)
+    if line is None or not line.startswith("gitdir:") or not line[7:].strip():
+        return f"{dot_git} is not a valid git link"
+    gitdir = folder / line[7:].strip()
+    if not gitdir.is_dir():
+        return f"{dot_git} points to a folder that does not exist"
+    common = _read_line(gitdir / "commondir")
+    if common is None:
+        return ProjectRef(_resolve(gitdir), _resolve(folder), False, True)
+    common_dir = gitdir / common
+    if not common_dir.is_dir():
+        return f"{dot_git}: the common git folder does not exist"
+    return ProjectRef(_resolve(common_dir), _resolve(folder), True, True)
+
+
+def read_git(holder: str, root: str) -> ProjectRef:
+    """The project that holds `<holder>/.claude` or `<holder>/.codex`, from the folder itself up
+    to `root` and never above it. No program is run."""
+    start = Path(holder)
+    top = Path(root)
+    chain = [start]
+    if top in start.parents:
+        chain += [p for p in start.parents if p == top or top in p.parents]
+    for folder in chain:
+        found = _git_at(folder)
+        if isinstance(found, ProjectRef):
+            return found
+        if isinstance(found, str):
+            return ProjectRef(
+                _resolve(start), _resolve(start), False, False, f"{found}; treated as no git"
+            )
+    return ProjectRef(_resolve(start), _resolve(start), False, False)
+
+
+class FsMapProbe:
+    def resolve(self, path: str) -> str:
+        return _resolve(Path(path))
+
+    def agents(self, path: str, platform: Platform) -> tuple[list[Agent], list[Skipped]]:
+        if not Path(path).is_dir():
+            return [], []  # a user folder that does not exist is simply empty
+        return scan_source(Source(path, platform))
+
+    def project(self, folder: Folder) -> ProjectRef:
+        return read_git(str(Path(folder.path).parent.parent), folder.root)

@@ -1,0 +1,34 @@
+{
+  "roots": [
+    "<ROOT>/work"
+  ],
+  "global": [
+    {
+      "platform": "claude",
+      "path": "<HOME>/.claude/agents",
+      "variable": null,
+      "inferred": false,
+      "count": 0
+    },
+    {
+      "platform": "codex",
+      "path": "<HOME>/.codex/agents",
+      "variable": null,
+      "inferred": false,
+      "count": 0
+    }
+  ],
+  "projects": [],
+  "relations": {
+    "identical": [],
+    "divergent": [],
+    "worktree_divergent": [],
+    "worktree_only": []
+  },
+  "warnings": [],
+  "not_read": [
+    "managed settings",
+    "--agents",
+    "plugins"
+  ]
+}

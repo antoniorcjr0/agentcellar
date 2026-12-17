@@ -1,0 +1,93 @@
+{
+  "roots": [
+    "<ROOT>/work"
+  ],
+  "global": [
+    {
+      "platform": "claude",
+      "path": "<HOME>/.claude/agents",
+      "variable": null,
+      "inferred": false,
+      "count": 2
+    },
+    {
+      "platform": "codex",
+      "path": "<HOME>/.codex/agents",
+      "variable": null,
+      "inferred": false,
+      "count": 1
+    }
+  ],
+  "projects": [
+    {
+      "id": "<ROOT>/work/app/.git",
+      "git": true,
+      "canonical": "<ROOT>/work/app",
+      "canonical_inferred": false,
+      "counts": {
+        "claude": 2,
+        "codex": 1
+      },
+      "worktree_copies": []
+    },
+    {
+      "id": "<ROOT>/work/plain",
+      "git": false,
+      "canonical": "<ROOT>/work/plain",
+      "canonical_inferred": false,
+      "counts": {
+        "claude": 1,
+        "codex": 0
+      },
+      "worktree_copies": []
+    }
+  ],
+  "relations": {
+    "identical": [
+      {
+        "platform": "claude",
+        "name": "a",
+        "copies": [
+          {
+            "path": "<HOME>/.claude/agents/a.md",
+            "scope": "global",
+            "project": null
+          },
+          {
+            "path": "<ROOT>/work/app/.claude/agents/a.md",
+            "scope": "project",
+            "project": "<ROOT>/work/app/.git"
+          }
+        ]
+      }
+    ],
+    "divergent": [
+      {
+        "platform": "codex",
+        "name": "c",
+        "copies": [
+          {
+            "path": "<HOME>/.codex/agents/c.toml",
+            "scope": "global",
+            "project": null,
+            "sha256": "178ba1301b6d2a681d1fe6e052ccb4f4cb599265da2edc8a65a299f9fc08d6dd"
+          },
+          {
+            "path": "<ROOT>/work/app/.codex/agents/c.toml",
+            "scope": "project",
+            "project": "<ROOT>/work/app/.git",
+            "sha256": "86505b57a55a8e14b270e0562cafa3eacc86d491a045b213611b04904c06d96e"
+          }
+        ]
+      }
+    ],
+    "worktree_divergent": [],
+    "worktree_only": []
+  },
+  "warnings": [],
+  "not_read": [
+    "managed settings",
+    "--agents",
+    "plugins"
+  ]
+}

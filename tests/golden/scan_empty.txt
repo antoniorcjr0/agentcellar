@@ -1,0 +1,12 @@
+Roots
+  <ROOT>/work
+Global
+  Claude Code <HOME>/.claude/agents: 0 agents
+  Codex <HOME>/.codex/agents: 0 agents
+Projects
+  none
+Relations
+  none
+Warnings
+  none
+not read: managed settings, --agents, plugins

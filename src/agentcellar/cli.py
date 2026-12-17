@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import secrets
 import shlex
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import cast
 
 from agentcellar import __version__
+from agentcellar.agent_map import build_map, scan_data, scan_text
 from agentcellar.cellar import (
     CellarError,
     adopt,
@@ -44,6 +46,7 @@ from agentcellar.locations import (
     where_text,
 )
 from agentcellar.locations_fs import read_locations
+from agentcellar.map_fs import DEFAULT_DEPTH, FsMapProbe, default_roots, user_folders, walk
 from agentcellar.models import PLATFORMS, Platform, Skipped
 from agentcellar.replica_files import apply_plan, make_plan, read_manifest
 from agentcellar.replicate import (
@@ -96,6 +99,16 @@ def port_argument(text: str) -> int:
     return value
 
 
+def depth_argument(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be a whole number, 0 or more")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agentcellar")
     parser.add_argument("--version", action="version", version=f"agentcellar {__version__}")
@@ -140,6 +153,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     place = commands.add_parser("where", help="show where Claude Code and Codex look for agents")
     place.add_argument("--json", action="store_true", dest="as_json")
+
+    scanner = commands.add_parser(
+        "scan", help="map the agents found under some folders; reads only, writes nothing"
+    )
+    scanner.add_argument("roots", nargs="*", metavar="ROOT")
+    scanner.add_argument("--max-depth", type=depth_argument, default=DEFAULT_DEPTH, metavar="N")
+    scanner.add_argument("--json", action="store_true", dest="as_json")
 
     replicator = commands.add_parser(
         "replicate", help="translate an agent to the other platform, after you confirm a plan"
@@ -510,6 +530,23 @@ def run_where(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_scan(args: argparse.Namespace) -> int:
+    for root in args.roots:
+        if not Path(root).expanduser().is_dir():
+            print(f"error: {root} is not a folder", file=sys.stderr)
+            return 2
+    given = [Path(r).expanduser() for r in args.roots] or default_roots(Path.home(), Path.cwd())
+    roots = list(dict.fromkeys(str(r.resolve()) for r in given))
+    found = walk([Path(r) for r in roots], args.max_depth)
+    users = user_folders(os.environ, str(Path.home()))
+    mapped = build_map(roots, found.folders, users, FsMapProbe(), found.warnings)
+    if args.as_json:
+        sys.stdout.write(json.dumps(scan_data(mapped), indent=2, ensure_ascii=False) + "\n")
+    else:
+        print(scan_text(mapped), end="")
+    return 0
+
+
 def running_executable() -> Path:
     return Path(sys.argv[0]).resolve()
 
@@ -574,6 +611,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_status()
         if args.command == "where":
             return run_where(args)
+        if args.command == "scan":
+            return run_scan(args)
         if args.command == "replicate":
             return run_replicate(args)
         if args.command == "serve":

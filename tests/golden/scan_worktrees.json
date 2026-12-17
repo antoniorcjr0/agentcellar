@@ -1,0 +1,73 @@
+{
+  "roots": [
+    "<ROOT>/work"
+  ],
+  "global": [
+    {
+      "platform": "claude",
+      "path": "<HOME>/.claude/agents",
+      "variable": null,
+      "inferred": false,
+      "count": 0
+    },
+    {
+      "platform": "codex",
+      "path": "<HOME>/.codex/agents",
+      "variable": null,
+      "inferred": false,
+      "count": 0
+    }
+  ],
+  "projects": [
+    {
+      "id": "<ROOT>/work/team/.git",
+      "git": true,
+      "canonical": "<ROOT>/work/team",
+      "canonical_inferred": false,
+      "counts": {
+        "claude": 2,
+        "codex": 0
+      },
+      "worktree_copies": [
+        "<ROOT>/work/team-wt"
+      ]
+    },
+    {
+      "id": "<ROOT>/work/orphan/.git",
+      "git": true,
+      "canonical": "<ROOT>/work/w1",
+      "canonical_inferred": true,
+      "counts": {
+        "claude": 1,
+        "codex": 0
+      },
+      "worktree_copies": [
+        "<ROOT>/work/w2"
+      ]
+    }
+  ],
+  "relations": {
+    "identical": [],
+    "divergent": [],
+    "worktree_divergent": [
+      {
+        "platform": "claude",
+        "name": "y",
+        "path": "<ROOT>/work/team-wt/.claude/agents/y.md"
+      }
+    ],
+    "worktree_only": [
+      {
+        "platform": "claude",
+        "name": "z",
+        "path": "<ROOT>/work/team-wt/.claude/agents/z.md"
+      }
+    ]
+  },
+  "warnings": [],
+  "not_read": [
+    "managed settings",
+    "--agents",
+    "plugins"
+  ]
+}

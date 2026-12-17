@@ -1,0 +1,16 @@
+Roots
+  <ROOT>/work
+Global
+  Claude Code <HOME>/.claude/agents: 0 agents
+  Codex <HOME>/.codex/agents: 0 agents
+Projects
+  <ROOT>/work/team: claude 2, codex 0, worktree copies 1
+  <ROOT>/work/w1 (canonical inferred): claude 1, codex 0, worktree copies 1
+Relations
+  worktree copy differs: claude y
+    <ROOT>/work/team-wt/.claude/agents/y.md
+  worktree only: claude z
+    <ROOT>/work/team-wt/.claude/agents/z.md
+Warnings
+  none
+not read: managed settings, --agents, plugins

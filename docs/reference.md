@@ -16,6 +16,7 @@ agentcellar history <name> [--platform claude|codex]
 agentcellar restore <name> <version> [--platform claude|codex]
 agentcellar status
 agentcellar where [--json]
+agentcellar scan [ROOT ...] [--max-depth N] [--json]
 agentcellar replicate <name> --to claude|codex [--platform claude|codex] [--target-dir <path>] [--dry-run] [--yes]
 agentcellar list [--platform claude|codex] [--source <path>] [--json]
 agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
@@ -158,6 +159,16 @@ The key is the exact `model` value of the source. Only these two tables are allo
 - **Not read.** Managed settings, the `--agents` flag and plugin agents. `list` and `status` say so once.
 - **Unknown about Codex** (shown as `inferred`): a repository root without `.git`; subfolders of the personal folder; the order among nested project folders; trust set on a parent folder; Windows and macOS; Codex 0.178.0; which of two same-name files in one tree loads; whether a missing `name` or `description` hides a file. Also unknown: which of two same-name files in one Claude tree loads.
 - **JSON.** The keys are `env`, `places` (each with `trust`, `null` outside a Codex project folder), `warnings` and `not_read`. In `list --json` an agent gets a `notes` list only when it has a note.
+
+## Map your agents (`agentcellar scan`)
+`agentcellar scan [ROOT ...] [--max-depth N] [--json]` prints, in this order: Roots, Global, Projects, Relations, Warnings, and the last line `not read: managed settings, --agents, plugins`. It writes nothing (not even the AgentCellar home), runs no program (no `git`) and registers nothing. A root that is missing or not a folder is `error: ...` and exit 2; everything else exits 0, with problems listed under Warnings (ADR 0017).
+
+- **Roots.** Those you name; with none, the existing ones of `~/Projects`, `~/orca/workspaces`, `~/code`, `~/src`, `~/dev`, `~/work`, `~/repos`, else the current directory. The roots used are printed, resolved.
+- **Walk.** A folder is found when it is named `agents` and its parent is `.claude` or `.codex`. Links are never followed. Skipped: `.git`, `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `target`, `.cache`, `.npm`, `.cargo`, `.rustup`, `.local`. Depth 6 (`--max-depth`) and 200,000 folders are `heuristic`; when either stops the walk, a warning says so. An unreadable folder, or one whose files cannot be read as agents, is a warning.
+- **Global.** The user folders of the two tools: `~/.claude/agents` or `$CLAUDE_CONFIG_DIR/agents` (`inferred`), `~/.codex/agents` or `$CODEX_HOME/agents`. They are listed with their counts even when no root holds them. The default folder that a variable moved away from is listed too when it exists. A user folder met in a walk is global, never a project.
+- **Projects.** One row per repository: the canonical folder, the agent count per platform, and the number of other worktrees that hold agents. The project is the common git directory, read from `.git` (a folder in the main worktree; in a linked worktree a file with `gitdir:` and then the `commondir` file), `verified` by a test that makes a real worktree. A `.git` that is malformed, unreadable or a link gives a warning and a project without git, identified by its folder. `.git` is looked for from the folder with `.claude` or `.codex` up to the given root, not above it. The canonical copy is the main worktree's folder when it has agents; otherwise the first linked worktree by path, shown `(canonical inferred)`.
+- **Relations** (`inferred`). The identity is platform plus `name`; two copies are equal when the file has the same SHA-256. Groups cover the canonical copies and the global ones only, so a worktree copy never inflates a group: one hash is `identical` (two or more copies) or `unique`, several hashes are `divergent` (each path is shown with a short hash). A worktree copy is compared with the canonical copy of its project: `worktree copy differs`, or `worktree only` when the name is absent there. The same name on the other platform is no relation.
+- **JSON.** The keys are `roots`, `global`, `projects`, `relations` (`identical`, `divergent`, `worktree_divergent`, `worktree_only`), `warnings` and `not_read`. Output is sorted and has no timestamps.
 
 ## Guided setup
 `agentcellar init [--yes] [--dry-run] [--skip-sources] [--skip-mcp]` finds your agent folders and tools, prints what it found and numbered steps, and asks `Proceed? [y/N]` before each one. Only `y` accepts; end of input or anything else skips that step.

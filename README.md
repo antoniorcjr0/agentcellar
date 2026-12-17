@@ -124,7 +124,7 @@ agentcellar sources add /tmp/my-agents
 
 ## Where AgentCellar looks
 
-Only your user folders and the project folder where you run the command are searched. For any other folder, use `agentcellar sources add <folder>` (a scan command is planned).
+Only your user folders and the project folder where you run the command are searched. For any other folder, use `agentcellar sources add <folder>`. To see what exists elsewhere on the machine first, use `agentcellar scan` (below).
 
 Both tools can keep agents in several places. `agentcellar where` lists every one for this machine and this directory: why it is considered (`user`, `project`, `ancestor` or `env override`), whether it exists, how many agents it holds, and whether it is a registered source. It reads only, and `--json` prints the same.
 
@@ -137,6 +137,10 @@ Both tools can keep agents in several places. `agentcellar where` lists every on
 - **Two homes:** `where` warns when `CODEX_HOME` or `CLAUDE_CONFIG_DIR` is set and the default folder also exists.
 
 See [ADR 0014](docs/decisions/0014-where-the-tools-look-for-agents.md), [ADR 0015](docs/decisions/0015-codex-rules-verified-and-trust.md) (both Proposed) and [the reference](docs/reference.md).
+
+## Map your agents
+
+Most agents live in project folders, and each git worktree of a repository holds its own copy. `agentcellar scan [ROOT ...] [--max-depth N] [--json]` walks the folders you name (by default `~/Projects`, `~/orca/workspaces`, `~/code`, `~/src`, `~/dev`, `~/work` and `~/repos` when they exist, else the current directory) and prints a map: your user folders (`global`), one row per repository with its worktrees grouped (`project`), and the agents that are `identical` or `divergent` between places. It reads only: it writes nothing, not even the AgentCellar home, and runs no program (git is understood from its files). It never follows a link, skips folders such as `node_modules`, and says when it stopped early. Not read: managed settings, `--agents` and plugins. Depth 6 and 200,000 folders are our own limits (`heuristic`); `CLAUDE_CONFIG_DIR` as the user folder is `inferred`. See [ADR 0017](docs/decisions/0017-map-of-agents-scope-project-relation.md) (Proposed) and [the reference](docs/reference.md#map-your-agents-agentcellar-scan).
 
 ## Use it from Claude Code or Codex
 

@@ -1,0 +1,371 @@
+"""The map of agent files: scope, project and relation (ADR 0017). Pure grouping rules.
+
+The disk is reached only through a `MapProbe`, so the rules run against a fake in the tests and
+the real one lives in `map_fs.py`. Nothing here reads the environment or the current directory.
+"""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import PurePath
+from typing import Any, Literal, Protocol
+
+from agentcellar.locations import NOT_READ, NOT_READ_TEXT, TOOL_NAMES
+from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
+from agentcellar.replicate import printable
+
+Scope = Literal["global", "project"]
+Role = Literal["canonical", "worktree_copy"]
+Relation = Literal["unique", "identical", "divergent"]
+
+
+@dataclass(frozen=True)
+class Folder:
+    """A found `.claude/agents` or `.codex/agents` folder and the root the walk found it under."""
+
+    platform: Platform
+    path: str
+    root: str
+
+
+@dataclass(frozen=True)
+class UserFolder:
+    platform: Platform
+    path: str
+    variable: str | None  # the variable that chose it, None for the default
+
+
+@dataclass(frozen=True)
+class ProjectRef:
+    id: str
+    checkout: str  # the folder that holds the working tree (`.git`), or the folder itself
+    linked: bool  # a linked worktree; False for the main one and for a folder with no git
+    git: bool
+    warning: str | None = None
+
+
+class MapProbe(Protocol):
+    """What the map needs from the disk. `path` is always a string."""
+
+    def resolve(self, path: str) -> str: ...
+
+    def agents(self, path: str, platform: Platform) -> tuple[list[Agent], list[Skipped]]: ...
+
+    def project(self, folder: Folder) -> ProjectRef: ...
+
+
+@dataclass(frozen=True)
+class Occurrence:
+    platform: Platform
+    name: str
+    path: str
+    scope: Scope
+    project: str | None
+    role: Role
+    relation: Relation
+    worktree_only: bool
+    content_hash: str
+
+
+@dataclass(frozen=True)
+class GlobalFolder:
+    platform: Platform
+    path: str
+    variable: str | None
+    count: int
+
+
+@dataclass(frozen=True)
+class Project:
+    id: str
+    git: bool
+    canonical: str
+    canonical_inferred: bool
+    counts: tuple[tuple[Platform, int], ...]
+    copies: tuple[str, ...]  # the other worktrees that hold agents
+
+
+@dataclass(frozen=True)
+class AgentMap:
+    roots: tuple[str, ...]
+    globals: tuple[GlobalFolder, ...]
+    projects: tuple[Project, ...]
+    occurrences: tuple[Occurrence, ...]
+    warnings: tuple[str, ...]
+
+
+@dataclass
+class _Raw:
+    agent: Agent
+    scope: Scope
+    project: str | None = None
+    checkout: str | None = None
+    role: Role = "canonical"
+
+
+def _skipped_warning(path: str, skipped: Sequence[Skipped]) -> str:
+    count = len(skipped)
+    return f"{path}: {count} file{'' if count == 1 else 's'} not read ({skipped[0].reason})"
+
+
+def _canonical(checkouts: dict[str, bool]) -> tuple[str, bool]:
+    """The canonical checkout and whether it was inferred (ADR 0017 D5)."""
+    main = sorted(c for c, linked in checkouts.items() if not linked)
+    if main:
+        return main[0], False
+    return sorted(checkouts)[0], True
+
+
+def build_map(
+    roots: Sequence[str],
+    folders: Sequence[Folder],
+    user_folders: Sequence[UserFolder],
+    probe: MapProbe,
+    warnings: Sequence[str] = (),
+) -> AgentMap:
+    notes = list(warnings)
+    users = {(u.platform, probe.resolve(u.path)): u for u in user_folders}
+    project_folders: dict[tuple[Platform, str], Folder] = {}
+    for folder in folders:
+        key = (folder.platform, probe.resolve(folder.path))
+        if key not in users:
+            project_folders.setdefault(key, folder)
+
+    raws: list[_Raw] = []
+    global_list: list[GlobalFolder] = []
+    for (platform, path), user in sorted(users.items()):
+        found, skipped = probe.agents(path, platform)
+        if skipped and not found:
+            notes.append(_skipped_warning(path, skipped))
+        global_list.append(GlobalFolder(platform, path, user.variable, len(found)))
+        raws += [_Raw(agent, "global") for agent in found]
+
+    refs: dict[str, ProjectRef] = {}
+    for (platform, path), folder in sorted(project_folders.items()):
+        found, skipped = probe.agents(path, platform)
+        if skipped and not found:
+            notes.append(_skipped_warning(path, skipped))
+        if not found:
+            continue
+        holder = str(PurePath(folder.path).parent.parent)
+        if holder not in refs:
+            refs[holder] = probe.project(folder)
+            if refs[holder].warning:
+                notes.append(str(refs[holder].warning))
+        ref = refs[holder]
+        raws += [_Raw(agent, "project", ref.id, ref.checkout) for agent in found]
+
+    projects = _assign_roles(raws, refs)
+    return AgentMap(
+        tuple(roots),
+        tuple(global_list),
+        tuple(projects),
+        tuple(_relations(raws)),
+        tuple(notes),
+    )
+
+
+def _assign_roles(raws: list[_Raw], refs: dict[str, ProjectRef]) -> list[Project]:
+    linked = {ref.checkout: ref.linked for ref in refs.values()}
+    by_project: dict[str, dict[str, bool]] = defaultdict(dict)
+    git: dict[str, bool] = {}
+    for ref in refs.values():
+        git[ref.id] = ref.git
+    for raw in raws:
+        if raw.project is not None and raw.checkout is not None:
+            by_project[raw.project][raw.checkout] = linked[raw.checkout]
+    projects: list[Project] = []
+    for pid, checkouts in sorted(by_project.items()):
+        canonical, inferred = _canonical(checkouts)
+        for raw in raws:
+            if raw.project == pid and raw.checkout != canonical:
+                raw.role = "worktree_copy"
+        counts = tuple(
+            (
+                platform,
+                sum(
+                    1
+                    for r in raws
+                    if r.project == pid and r.role == "canonical" and r.agent.platform == platform
+                ),
+            )
+            for platform in PLATFORMS
+        )
+        copies = tuple(sorted(c for c in checkouts if c != canonical))
+        projects.append(Project(pid, git[pid], canonical, inferred, counts, copies))
+    return sorted(projects, key=lambda p: p.canonical)
+
+
+def _relations(raws: list[_Raw]) -> list[Occurrence]:
+    groups: dict[tuple[str, str], set[str]] = defaultdict(set)
+    sizes: dict[tuple[str, str], int] = defaultdict(int)
+    canonical_hashes: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    for raw in raws:
+        key = (raw.agent.platform, raw.agent.name)
+        if raw.role == "canonical":
+            groups[key].add(raw.agent.content_hash)
+            sizes[key] += 1
+            if raw.project is not None:
+                canonical_hashes[(raw.project, *key)].add(raw.agent.content_hash)
+    result: list[Occurrence] = []
+    for raw in raws:
+        agent = raw.agent
+        key = (agent.platform, agent.name)
+        only = False
+        if raw.role == "canonical":
+            hashes = groups[key]
+            relation: Relation = (
+                "divergent" if len(hashes) > 1 else "identical" if sizes[key] > 1 else "unique"
+            )
+        else:
+            assert raw.project is not None
+            theirs = canonical_hashes.get((raw.project, *key))
+            if not theirs:
+                relation, only = "unique", True
+            else:
+                relation = "identical" if agent.content_hash in theirs else "divergent"
+        result.append(
+            Occurrence(
+                agent.platform,
+                agent.name,
+                agent.source_path,
+                raw.scope,
+                raw.project,
+                raw.role,
+                relation,
+                only,
+                agent.content_hash,
+            )
+        )
+    return sorted(result, key=lambda o: (o.platform, o.name, o.path))
+
+
+# -- text and data of `scan` ------------------------------------------------------------------
+
+
+def _safe(text: str) -> str:
+    """A path can hold bytes that are not UTF-8; show them as an escape instead of failing."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _shown(text: str) -> str:
+    return printable(_safe(text))
+
+
+def _agents(count: int) -> str:
+    return f"{count} agent" + ("" if count == 1 else "s")
+
+
+def _global_label(entry: GlobalFolder) -> str:
+    if entry.variable is None:
+        return ""
+    return f" ({entry.variable}" + (", inferred)" if entry.platform == "claude" else ")")
+
+
+def _groups(found: AgentMap, relation: Relation) -> list[tuple[Platform, str, list[Occurrence]]]:
+    members: dict[tuple[Platform, str], list[Occurrence]] = defaultdict(list)
+    for o in found.occurrences:
+        if o.role == "canonical" and o.relation == relation:
+            members[(o.platform, o.name)].append(o)
+    return [(p, n, occ) for (p, n), occ in sorted(members.items())]
+
+
+def _worktree_lines(found: AgentMap, only: bool) -> list[Occurrence]:
+    return [
+        o
+        for o in found.occurrences
+        if o.role == "worktree_copy" and (o.worktree_only if only else o.relation == "divergent")
+    ]
+
+
+def scan_text(found: AgentMap) -> str:
+    lines = ["Roots"] + [f"  {_shown(r)}" for r in found.roots]
+    lines.append("Global")
+    for g in found.globals:
+        lines.append(
+            f"  {TOOL_NAMES[g.platform]} {_shown(g.path)}{_global_label(g)}: {_agents(g.count)}"
+        )
+    if not found.globals:
+        lines.append("  none")
+    lines.append("Projects")
+    for p in found.projects:
+        counts = ", ".join(f"{platform} {n}" for platform, n in p.counts)
+        extra = " (canonical inferred)" if p.canonical_inferred else ""
+        lines.append(f"  {_shown(p.canonical)}{extra}: {counts}, worktree copies {len(p.copies)}")
+    if not found.projects:
+        lines.append("  none")
+    lines.append("Relations")
+    empty = True
+    kinds: tuple[Relation, ...] = ("identical", "divergent")
+    for relation in kinds:
+        for platform, name, members in _groups(found, relation):
+            empty = False
+            lines.append(f"  {relation}: {platform} {_shown(name)} ({len(members)} copies)")
+            for o in members:
+                suffix = f" sha256:{o.content_hash[:12]}" if relation == "divergent" else ""
+                lines.append(f"    {_shown(o.path)}{suffix}")
+    for only, title in ((False, "worktree copy differs"), (True, "worktree only")):
+        for o in _worktree_lines(found, only):
+            empty = False
+            lines.append(f"  {title}: {o.platform} {_shown(o.name)}")
+            lines.append(f"    {_shown(o.path)}")
+    if empty:
+        lines.append("  none")
+    lines.append("Warnings")
+    lines += [f"  {_shown(w)}" for w in found.warnings] or ["  none"]
+    lines.append(NOT_READ_TEXT)
+    return "\n".join(lines) + "\n"
+
+
+def scan_data(found: AgentMap) -> dict[str, Any]:
+    def member(o: Occurrence, with_hash: bool) -> dict[str, Any]:
+        entry: dict[str, Any] = {"path": _safe(o.path), "scope": o.scope, "project": o.project}
+        if with_hash:
+            entry["sha256"] = o.content_hash
+        return entry
+
+    def group(relation: Relation) -> list[dict[str, Any]]:
+        return [
+            {
+                "platform": p,
+                "name": _safe(n),
+                "copies": [member(o, relation == "divergent") for o in members],
+            }
+            for p, n, members in _groups(found, relation)
+        ]
+
+    def copy(o: Occurrence) -> dict[str, Any]:
+        return {"platform": o.platform, "name": _safe(o.name), "path": _safe(o.path)}
+
+    return {
+        "roots": [_safe(r) for r in found.roots],
+        "global": [
+            {
+                "platform": g.platform,
+                "path": _safe(g.path),
+                "variable": g.variable,
+                "inferred": g.variable is not None and g.platform == "claude",
+                "count": g.count,
+            }
+            for g in found.globals
+        ],
+        "projects": [
+            {
+                "id": _safe(p.id),
+                "git": p.git,
+                "canonical": _safe(p.canonical),
+                "canonical_inferred": p.canonical_inferred,
+                "counts": dict(p.counts),
+                "worktree_copies": [_safe(c) for c in p.copies],
+            }
+            for p in found.projects
+        ],
+        "relations": {
+            "identical": group("identical"),
+            "divergent": group("divergent"),
+            "worktree_divergent": [copy(o) for o in _worktree_lines(found, False)],
+            "worktree_only": [copy(o) for o in _worktree_lines(found, True)],
+        },
+        "warnings": [_safe(w) for w in found.warnings],
+        "not_read": list(NOT_READ),
+    }

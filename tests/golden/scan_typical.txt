@@ -1,0 +1,18 @@
+Roots
+  <ROOT>/work
+Global
+  Claude Code <HOME>/.claude/agents: 2 agents
+  Codex <HOME>/.codex/agents: 1 agent
+Projects
+  <ROOT>/work/app: claude 2, codex 1, worktree copies 0
+  <ROOT>/work/plain: claude 1, codex 0, worktree copies 0
+Relations
+  identical: claude a (2 copies)
+    <HOME>/.claude/agents/a.md
+    <ROOT>/work/app/.claude/agents/a.md
+  divergent: codex c (2 copies)
+    <HOME>/.codex/agents/c.toml sha256:178ba1301b6d
+    <ROOT>/work/app/.codex/agents/c.toml sha256:86505b57a55a
+Warnings
+  none
+not read: managed settings, --agents, plugins
