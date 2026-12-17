@@ -134,6 +134,7 @@ nav a:hover { border-bottom-color: var(--line); }
 nav a[aria-current="page"] { color: var(--link); border-bottom-color: var(--fill-brand); }
 .version { margin-left: auto; color: var(--text-muted); font-size: var(--size-small); }
 footer { color: var(--text-muted); font-size: var(--size-small); border-top: 1px solid var(--line); }
+p { overflow-wrap: anywhere; }
 footer p { margin: var(--space-2) 0; overflow-wrap: anywhere; }
 
 h1 { font-size: var(--size-h1); line-height: 1.2; margin: var(--space-3) 0 var(--space-2); overflow-wrap: anywhere; }
@@ -196,6 +197,8 @@ pre {
   border-radius: 0.25rem;
   white-space: nowrap;
 }
+/* A badge that carries a project name must wrap, or a long name widens the page. */
+.mark.wrap { white-space: normal; overflow-wrap: anywhere; }
 .badge.claude { color: var(--text-claude); background: var(--bg-claude); }
 .badge.codex { color: var(--text-codex); background: var(--bg-codex); }
 .mark.ok { color: var(--text-ok); background: var(--bg-ok); }

@@ -123,6 +123,15 @@ def test_candidates_show_the_command_and_coming_soon(mapped):
     assert "coming soon" in section
 
 
+def test_name_in_two_projects_with_a_global_copy_is_not_a_candidate(env):
+    text = claude_text("both", "Same everywhere.")
+    make_folder(env.home / ".claude" / "agents", {"both.md": text})
+    base = env.root / "work"
+    register(env, project(base, "one", {"both.md": text}), project(base, "two", {"both.md": text}))
+    section = map_body(env).split("Candidates to make global")[1]
+    assert "agentcellar promote both" not in section
+
+
 def test_promote_switch_follows_the_cli():
     exists = "promote" in cli.build_parser().format_help()
     assert exists == ui_map.PROMOTE_AVAILABLE
@@ -216,3 +225,31 @@ def test_every_table_is_inside_a_scroll_wrapper(mapped):
     for body in bodies:
         assert body.count("<table") == body.count('<div class="scroll" tabindex="0"><table')
     assert re.search(r"\.scroll\s*\{[^}]*overflow-x:\s*auto", (STATIC / "style.css").read_text())
+
+
+def rule(css: str, selector: str) -> str:
+    found = re.search(rf"(?<![\w.-]){re.escape(selector)}\s*\{{([^{{}}]*)\}}", css)
+    assert found, selector
+    return found.group(1)
+
+
+def test_long_project_name_in_the_differs_badge_can_wrap(env):
+    long = "p" * 70
+    base = env.root / "work"
+    register(
+        env,
+        project(base, long, {"d.md": claude_text("d", "One.")}),
+        project(base, "short", {"d.md": claude_text("d", "Two.")}),
+    )
+    body = map_body(env)
+    assert re.search(r'<span class="mark warn wrap">differs from <a [^>]*>' + long, body)
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "style.css").read_text(encoding="utf-8"), flags=re.S)
+    wrap = rule(css, ".mark.wrap")
+    assert "white-space: normal" in wrap and "overflow-wrap: anywhere" in wrap
+
+
+def test_agent_page_other_path_wraps(mapped):
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "style.css").read_text(encoding="utf-8"), flags=re.S)
+    assert "overflow-wrap: anywhere" in rule(css, "p")
+    body = get("/agent/claude/team", mapped.cellar)[1]
+    assert "<p>Also defined in: " in body

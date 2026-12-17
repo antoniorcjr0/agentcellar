@@ -147,7 +147,7 @@ def _badge(view: View, platform: str, text: str, other: Occurrence | None) -> Ht
         link(agent_url(platform, other.name), shown(where))
         if (platform, other.name) in _registered(view)
         else shown(where),
-        cls=f"mark {kind}",
+        cls=f"mark {kind} wrap",
     )
 
 

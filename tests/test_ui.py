@@ -549,7 +549,14 @@ def test_security_headers_on_every_route(env, world, live, monkeypatch, capsys):
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
 def test_other_methods_405(env, world, live, method):
-    for target in ("/", "/pairs", "/agent/claude/cellared-one", "/static/style.css", "/nope"):
+    for target in (
+        "/",
+        "/pairs",
+        "/map",
+        "/agent/claude/cellared-one",
+        "/static/style.css",
+        "/nope",
+    ):
         status, headers, _ = fetch(live, target, method)
         assert status == 405, target
         assert headers["Allow"] == "GET, HEAD"
@@ -726,6 +733,7 @@ def stage_a_routes(world) -> list[str]:
     return [
         "/",
         "/pairs",
+        "/map",
         "/status",
         "/setup",
         "/agent/claude/cellared-one",
