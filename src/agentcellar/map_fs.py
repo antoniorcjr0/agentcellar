@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agentcellar.agent_map import Folder, ProjectRef, UserFolder
-from agentcellar.locations import personal_agents_folder
+from agentcellar.locations import TOOL_FOLDERS, personal_agents_folder, personal_home
 from agentcellar.models import Agent, Platform, Skipped
 from agentcellar.sources import Source, scan_source
 
@@ -35,7 +35,7 @@ SKIP_NAMES = frozenset(
 DEFAULT_DEPTH = 6  # heuristic (ADR 0017 D7)
 DEFAULT_CAP = 200_000  # heuristic (ADR 0017 D7)
 DEFAULT_ROOT_NAMES = ("Projects", "orca/workspaces", "code", "src", "dev", "work", "repos")
-PLATFORM_FOLDERS: dict[str, Platform] = {".claude": "claude", ".codex": "codex"}
+PLATFORM_FOLDERS: dict[str, Platform] = {name: tool for tool, name in TOOL_FOLDERS.items()}
 GIT_FILE_LIMIT = 4096
 
 
@@ -55,11 +55,10 @@ def user_folders(environ: Mapping[str, str], user_home: str) -> list[UserFolder]
     """The user folders of both tools. A default folder that a variable moved away from counts
     too when it exists: it is a user folder, never a project (ADR 0017 D3)."""
     result: list[UserFolder] = []
-    for tool, default in (("claude", ".claude"), ("codex", ".codex")):
-        platform: Platform = "claude" if tool == "claude" else "codex"
+    for platform in TOOL_FOLDERS:
         folder, variable = personal_agents_folder(platform, environ, user_home)
         result.append(UserFolder(platform, folder, variable))
-        fallback = str(Path(user_home) / default / "agents")
+        fallback = str(Path(personal_home(platform, {}, user_home)[0]) / "agents")
         if variable is not None and fallback != folder and Path(fallback).is_dir():
             result.append(UserFolder(platform, fallback, None))
     return result

@@ -19,6 +19,7 @@ Reason = Literal["user", "project", "ancestor", "env override"]
 
 CLAUDE_VAR = "CLAUDE_CONFIG_DIR"
 CODEX_VAR = "CODEX_HOME"
+TOOL_FOLDERS: dict[Platform, str] = {"claude": ".claude", "codex": ".codex"}
 NOT_READ = ("managed settings", "--agents", "plugins")
 NOT_READ_TEXT = "not read: " + ", ".join(NOT_READ)
 CODEX_NOTE = (
