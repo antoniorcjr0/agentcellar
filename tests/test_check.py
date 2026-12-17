@@ -54,6 +54,7 @@ def fixture_home(env) -> None:
             "dup.md": claude_file("dup", DUP, "tools: Read\n"),
             "sub/dup.md": claude_file("dup", DUP, "tools: Read\n"),
             "twin-b.md": claude_file("twin-b", TWIN, "tools: Read\n"),
+            "nodesc.md": "---\nname: nodesc\n---\nbody\n",
         },
     )
     codex = make_folder(
@@ -93,6 +94,21 @@ def back_to_cwd():
 
 def normalized(env, text: str) -> str:
     return text.replace(str(env.home), "<HOME>").replace(str(env.root), "<ROOT>")
+
+
+def test_check_divergent_copies_outside_the_map_are_still_flagged(env):
+    first = make_folder(
+        env.root / "one", {"helper.md": claude_file("helper", extra="tools: Read\n")}
+    )
+    body = BODY + "Also check the tests."
+    second = make_folder(env.root / "two", {"helper.md": claude_file("helper", body=body)})
+    for folder in (first, second):
+        assert env.run("sources", "add", str(folder))[0] == 0
+    os.chdir(make_folder(env.root / "work", {}))
+    code, out, err = env.run("check", "--json")
+    assert (code, err) == (0, "")
+    assert "Q06" in out
+    assert "see Q06 under helper" in out
 
 
 @pytest.mark.parametrize("case", CASES)

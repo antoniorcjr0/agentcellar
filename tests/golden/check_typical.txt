@@ -1,6 +1,11 @@
 Agents
   claude dup: L0 not reached
     <ROOT>/claude-src/dup.md
+    Q06 warn: may compete with another agent
+      Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.
+      status: heuristic (threshold chosen by us)
+      evidence: description words overlap 1.00 with dup (<ROOT>/claude-src/sub/dup.md)
+      suggestion: Say in each description what is different about it, or merge the two.
   claude dup: L0 not reached
     <ROOT>/claude-src/sub/dup.md
   claude good: L1
@@ -25,7 +30,7 @@ Agents
       status: heuristic (threshold chosen by us)
       evidence: description words overlap 1.00 with twin-b (<ROOT>/claude-src/twin-b.md)
       suggestion: Say in each description what is different about it, or merge the two.
-  claude twin-b: L0
+  claude twin-b: L0 (see Q06 under twin-a)
     <ROOT>/claude-src/twin-b.md
   claude vague: L0
     <ROOT>/claude-src/vague.md
@@ -76,15 +81,23 @@ Agents
       evidence: file renamed.toml, name other-name
       suggestion: Make the file name and the `name` field agree.
 Not loaded
-  <ROOT>/codex-src/broken.toml
+  <ROOT>/claude-src/nodesc.md: L0 not reached
+    reason: missing required key 'description'
+    Q01 warn: description too short
+      The description has fewer than 30 characters, too little to say what the agent is for.
+      status: heuristic (threshold chosen by us)
+      evidence: missing required key 'description'
+      suggestion: Say what the agent does and when to use it.
+  <ROOT>/codex-src/broken.toml: L0 not reached
+    reason: missing required key 'developer_instructions' (Codex 0.171.0 hides this file without any message)
     Q10 warn: Codex file not loaded
       Codex hides a file that lacks a required key, without any message.
       status: verified (Codex 0.171.0, 2026-12-17)
       evidence: missing required key 'developer_instructions' (Codex 0.171.0 hides this file without any message)
       suggestion: Add the missing key.
 Summary
-  findings by rule: Q01 1, Q02 3, Q03 1, Q04 1, Q05 1, Q06 1, Q07 1, Q08 1, Q09 1, Q10 1
-  findings by severity: warn 7, info 5
+  findings by rule: Q01 2, Q02 3, Q03 1, Q04 1, Q05 1, Q06 2, Q07 1, Q08 1, Q09 1, Q10 1
+  findings by severity: warn 9, info 5
   agents by level: L1 3, L0 5, L0 not reached 2
 This checks structure, not whether the agent works well; that needs running it, which a later release will do.
 L2 and above are not measured by this version

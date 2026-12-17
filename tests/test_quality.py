@@ -6,9 +6,10 @@ import pytest
 
 from agentcellar import quality_rules
 from agentcellar.agent_map import AgentMap, Occurrence
+from agentcellar.claude_reader import read_claude_agent
 from agentcellar.codex_reader import read_codex_agent
 from agentcellar.models import VERIFIED, Agent, AgentParseError, Skipped
-from agentcellar.quality import build_report, check_data, check_text
+from agentcellar.quality import CLAUDE_NO_DESCRIPTION, build_report, check_data, check_text
 from agentcellar.quality_rules import (
     COMPETE_JACCARD,
     MAX_INSTRUCTIONS,
@@ -42,9 +43,9 @@ def ids(*agents: Agent, found=None, which=0):
     return [f.rule.id for f in result(*agents, found=found).agents[which].findings]
 
 
-def divergent_map(*paths: str) -> AgentMap:
+def divergent_map(*paths: str, name: str = "reviewer") -> AgentMap:
     copies = tuple(
-        Occurrence("claude", "reviewer", p, "project", f"p{i}", "canonical", "divergent", False, "")
+        Occurrence("claude", name, p, "project", f"p{i}", "canonical", "divergent", False, "")
         for i, p in enumerate(paths)
     )
     return AgentMap((), (), (), copies, ())
@@ -120,6 +121,10 @@ def test_q06_fires_once_under_the_first_agent_and_names_the_other():
     assert "beta" in report.agents[0].findings[0].evidence[0]
     assert report.agents[1].findings == ()
     assert [a.level for a in report.agents] == ["L0", "L0"]
+    assert [a.see for a in report.agents] == [None, "see Q06 under alpha"]
+    assert "beta: L0 (see Q06 under alpha)" in check_text(report)
+    assert check_data(report)["agents"][1]["see"] == "see Q06 under alpha"
+    assert check_data(report)["agents"][0]["see"] is None
 
 
 def test_q06_shows_under_the_selected_side_when_only_the_second_is_named():
@@ -134,10 +139,22 @@ def test_q06_quiet():
     other = agent("beta", "Writes release notes from merged changes. Use before a release.")
     assert "Q06" not in ids(agent("alpha"), other)
     assert "Q06" not in ids(agent("alpha"), agent("beta", platform="codex"))
-    # Two copies of one name are not rivals, and empty word sets never match.
-    assert "Q06" not in ids(agent("alpha"), agent("alpha", path="/other/alpha"))
+    # Copies of one name are not rivals once Q07 fired for both; empty word sets never match.
+    found = divergent_map("/a/alpha.md", "/b/alpha.md", name="alpha")
+    copies = (agent("alpha", path="/a/alpha.md"), agent("alpha", path="/b/alpha.md"))
+    assert "Q06" not in ids(*copies, found=found)
     stop = "the a an"
     assert "Q06" not in ids(agent("c", stop), agent("d", stop))
+
+
+def test_q06_not_skipped_when_q07_silent():
+    copies = (agent("alpha", path="/a/alpha.md"), agent("alpha", path="/b/alpha.md"))
+    assert ids(*copies, found=None) == ["Q06"]  # the map failed
+    assert ids(*copies, found=divergent_map()) == ["Q06"]  # the map lacks them
+    assert ids(*copies, found=divergent_map("/a/alpha.md", name="alpha")) == [
+        "Q06",
+        "Q07",
+    ]  # one side
 
 
 def test_q07_fires_and_loses_l1():
@@ -182,7 +199,9 @@ def test_q09_quiet():
 def test_q10_fires():
     skipped = [Skipped("/c/a.toml", "missing required key 'developer_instructions' (hidden)")]
     report = result(agent(), skipped=skipped)
-    assert [(n.path, n.finding.rule.id) for n in report.not_loaded] == [("/c/a.toml", "Q10")]
+    assert [(n.path, n.finding.rule.id) for n in report.not_loaded if n.finding] == [
+        ("/c/a.toml", "Q10")
+    ]
 
 
 def test_q10_quiet():
@@ -190,9 +209,29 @@ def test_q10_quiet():
         Skipped("/c/a.toml", "invalid TOML: x"),
         Skipped("/c/b.md", "missing required key 'name'"),
     ]
-    assert result(agent(), skipped=skipped).not_loaded == ()
+    assert [n.finding for n in result(agent(), skipped=skipped).not_loaded] == [None, None]
     named = [Skipped("/c/a.toml", f"{MISSING_KEY_PREFIX} 'name'")]
     assert result(agent(), skipped=named, name="reviewer").not_loaded == ()
+
+
+def test_claude_skipped_is_not_loaded():
+    skipped = [
+        Skipped("/c/nodesc.md", CLAUDE_NO_DESCRIPTION),
+        Skipped("/c/noname.md", "missing required key 'name'"),
+        Skipped("/c/bad.md", "empty frontmatter"),
+    ]
+    report = result(agent(), skipped=skipped)
+    rules = {n.path: n.finding.rule.id if n.finding else None for n in report.not_loaded}
+    assert rules == {"/c/bad.md": None, "/c/noname.md": None, "/c/nodesc.md": "Q01"}
+    assert check_data(report)["summary"]["by_rule"] == {"Q01": 1}
+    entry = check_data(report)["not_loaded"][0]
+    assert (entry["reason"], entry["level"]) == ("empty frontmatter", "L0 not reached")
+    text = check_text(report)
+    assert "/c/nodesc.md: L0 not reached" in text and "reason: empty frontmatter" in text
+    assert result(agent(), skipped=skipped, name="reviewer").not_loaded == ()
+    with pytest.raises(AgentParseError) as caught:  # pins the reader's wording
+        read_claude_agent(b"---\nname: a\n---\nx", "/c/nodesc.md")
+    assert str(caught.value) == CLAUDE_NO_DESCRIPTION
 
 
 def test_q10_matches_reader_reason():
@@ -220,7 +259,10 @@ def test_levels():
 
 def test_level_not_reached_for_a_name_used_twice_in_one_source_folder():
     one = agent(path="/s/a/reviewer.md")
-    two = agent(path="/s/b/reviewer.md")
+    two = agent(
+        description="Writes release notes from merges. Use when releases are cut.",
+        path="/s/b/reviewer.md",
+    )
     report = build_report([one, two], [], None, ["/s"], False)
     assert [a.level for a in report.agents] == ["L0 not reached"] * 2
     apart = build_report([one, two], [], None, ["/s/a", "/s/b"], False)
@@ -251,7 +293,9 @@ def test_empty_and_hostile_inputs():
         read_codex_agent(b"x = 1\n", "/c/none.toml")
     except AgentParseError as exc:
         skipped.append(Skipped("/c/none.toml", str(exc)))
-    assert [n.finding.rule.id for n in result(agent(), skipped=skipped).not_loaded] == ["Q10"]
+    assert [
+        n.finding.rule.id for n in result(agent(), skipped=skipped).not_loaded if n.finding
+    ] == ["Q10"]
     assert check_data(result())["summary"]["by_level"] == {"L1": 0, "L0": 0, "L0 not reached": 0}
 
 

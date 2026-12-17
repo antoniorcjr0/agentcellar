@@ -5,7 +5,7 @@ Pure: it reads no file and runs no program. Rules and thresholds are in `quality
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any
@@ -38,6 +38,9 @@ L0 = "L0"
 NOT_REACHED = "L0 not reached"
 LEVELS = (L1, L0, NOT_REACHED)
 CODEX_SUFFIX = ".toml"
+CLAUDE_SUFFIX = ".md"
+# What the Claude reader says when `description` is absent; a test pins it.
+CLAUDE_NO_DESCRIPTION = "missing required key 'description'"
 
 KNOWN_CLAUDE_KEYS = frozenset(
     {"name", "description"}
@@ -61,12 +64,14 @@ class AgentResult:
     path: str
     level: str
     findings: tuple[Finding, ...]
+    see: str | None = None
 
 
 @dataclass(frozen=True)
 class NotLoaded:
     path: str
-    finding: Finding
+    reason: str
+    finding: Finding | None
 
 
 @dataclass(frozen=True)
@@ -132,16 +137,21 @@ def _source_root(path: str, roots: Sequence[str]) -> str:
     return max(inside, key=len) if inside else str(PurePath(path).parent)
 
 
-def competing(agents: Sequence[Agent]) -> list[tuple[int, int, float]]:
+def competing(
+    agents: Sequence[Agent], divergent: Mapping[tuple[str, str], Sequence[str]] | None = None
+) -> list[tuple[int, int, float]]:
     """Index pairs `(first, second)` of one platform whose description words overlap (Q06).
-    Copies of one agent (same name) are not rivals: Q07 covers them."""
+    Copies of one name are left to Q07 only when Q07 fired for both of them."""
+    divergent = divergent or {}
     words = [set(tokenize(a.description)) for a in agents]
     pairs = []
     for i, first in enumerate(agents):
         for j in range(i + 1, len(agents)):
             second = agents[j]
             if (first.platform, first.name) == (second.platform, second.name):
-                continue
+                paths = divergent.get((first.platform, first.name), ())
+                if first.source_path in paths and second.source_path in paths:
+                    continue
             if first.platform != second.platform or not words[i] or not words[j]:
                 continue
             score = jaccard(words[i], words[j])
@@ -151,11 +161,19 @@ def competing(agents: Sequence[Agent]) -> list[tuple[int, int, float]]:
 
 
 def _not_loaded(skipped: Sequence[Skipped]) -> list[NotLoaded]:
-    return [
-        NotLoaded(shown(s.path), _finding("Q10", s.reason))
-        for s in sorted(skipped, key=lambda s: s.path)
-        if s.path.endswith(CODEX_SUFFIX) and s.reason.startswith(MISSING_KEY_PREFIX)
-    ]
+    """Every file a reader skipped. Q01 and Q10 name the two missing-key cases; the rest show the
+    reader's reason only."""
+    entries = []
+    for s in sorted(skipped, key=lambda s: s.path):
+        rule = None
+        if s.path.endswith(CODEX_SUFFIX) and s.reason.startswith(MISSING_KEY_PREFIX):
+            rule = "Q10"
+        elif s.path.endswith(CLAUDE_SUFFIX) and s.reason == CLAUDE_NO_DESCRIPTION:
+            rule = "Q01"
+        entries.append(
+            NotLoaded(shown(s.path), shown(s.reason), _finding(rule, s.reason) if rule else None)
+        )
+    return entries
 
 
 def build_report(
@@ -177,10 +195,12 @@ def build_report(
     chosen = [name is None or a.name == name for a in ordered]
     findings = [_own_findings(a) for a in ordered]
     blocked = [any(f.rule.severity == "warn" for f in own) for own in findings]
-    for i, j, score in competing(ordered):
+    seen_by: dict[int, int] = {}
+    for i, j, score in competing(ordered, divergent):
         blocked[i] = blocked[j] = True
         owner, other = (i, j) if chosen[i] or not chosen[j] else (j, i)
         rival = ordered[other]
+        seen_by.setdefault(other, owner)
         findings[owner].append(
             _finding(
                 "Q06",
@@ -202,8 +222,14 @@ def build_report(
         same = copies[(_source_root(agent.source_path, source_roots), agent.platform, agent.name)]
         level = NOT_REACHED if same > 1 else L0 if blocked[index] else L1
         own = tuple(sorted(findings[index], key=lambda f: f.rule.id))
+        first = seen_by.get(index)
+        see = None
+        if level == L0 and first is not None and not any(f.rule.id == "Q06" for f in own):
+            see = f"see Q06 under {shown(ordered[first].name)}"
         results.append(
-            AgentResult(agent.platform, shown(agent.name), shown(agent.source_path), level, own)
+            AgentResult(
+                agent.platform, shown(agent.name), shown(agent.source_path), level, own, see
+            )
         )
     skipped_notes = [] if found is not None else ["the map could not be built: Q07 was not checked"]
     return Report(
@@ -230,7 +256,9 @@ def agent_folders(found: AgentMap) -> list[str]:
 
 
 def _all_findings(report: Report) -> list[Finding]:
-    return [f for a in report.agents for f in a.findings] + [n.finding for n in report.not_loaded]
+    return [f for a in report.agents for f in a.findings] + [
+        n.finding for n in report.not_loaded if n.finding
+    ]
 
 
 def summary(report: Report) -> dict[str, dict[str, int]]:
@@ -270,11 +298,20 @@ def check_data(report: Report) -> dict[str, Any]:
                 "name": a.name,
                 "path": a.path,
                 "level": a.level,
+                "see": a.see,
                 "findings": [_finding_data(f) for f in a.findings],
             }
             for a in report.agents
         ],
-        "not_loaded": [{"path": n.path, **_finding_data(n.finding)} for n in report.not_loaded],
+        "not_loaded": [
+            {
+                "path": n.path,
+                "reason": n.reason,
+                "level": NOT_REACHED,
+                "findings": [_finding_data(n.finding)] if n.finding else [],
+            }
+            for n in report.not_loaded
+        ],
         "notes": list(report.notes),
     }
 
@@ -303,14 +340,16 @@ def check_text(report: Report) -> str:
         if report.agents:
             lines.append("Agents")
         for a in report.agents:
-            lines += [f"  {a.platform} {a.name}: {a.level}", f"    {a.path}"]
+            level = f"{a.level} ({a.see})" if a.see else a.level
+            lines += [f"  {a.platform} {a.name}: {level}", f"    {a.path}"]
             for f in a.findings:
                 lines += _finding_lines(f, "    ")
         if report.not_loaded:
             lines.append("Not loaded")
             for n in report.not_loaded:
-                lines.append(f"  {n.path}")
-                lines += _finding_lines(n.finding, "    ")
+                lines += [f"  {n.path}: {NOT_REACHED}", f"    reason: {n.reason}"]
+                if n.finding:
+                    lines += _finding_lines(n.finding, "    ")
         counts = summary(report)
         if not _all_findings(report):
             count = len(report.agents)
