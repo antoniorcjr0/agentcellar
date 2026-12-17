@@ -22,3 +22,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0018 The Map page on the web (Proposed)](0018-web-map-page.md)
 - [0019 `promote`: make an agent available everywhere (Proposed)](0019-promote.md)
 - [0020 `check`: structural findings and levels for agents (Proposed)](0020-quality-check.md)
+- [0021 L2 routing eval: is the right agent chosen? (Proposed)](0021-routing-eval.md)
