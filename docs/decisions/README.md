@@ -16,3 +16,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0012 Guided setup, `agentcellar init` (Proposed)](0012-guided-setup-init.md)
 - [0013 Web interface, stage A: complete for reading, on brand (Proposed)](0013-web-interface-stage-a.md)
 - [0014 Where the tools look for agents (Proposed)](0014-where-the-tools-look-for-agents.md)
+- [0015 Codex rules verified, and the trust warning (Proposed)](0015-codex-rules-verified-and-trust.md)
