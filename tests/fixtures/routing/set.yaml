@@ -1,0 +1,101 @@
+# Routing set for the fixture agents (ADR 0021). Generic prompts; the last ones are in Portuguese on purpose.
+- prompt: "Please look over my pull request and point out bugs or risky patterns before I merge it."
+  expect: code-reviewer
+- prompt: "My test_orders test fails with a KeyError and I cannot see why."
+  expect: python-debugger
+- prompt: "This query takes 40 seconds on a table with ten million rows. Make it faster."
+  expect: sql-optimizer
+- prompt: "Write the reference documentation for the POST /orders endpoint."
+  expect: api-doc-writer
+- prompt: "Add unit tests for the parse_date function."
+  expect: unit-test-writer
+- prompt: "Draft the release notes for version 2.4 from the merged pull requests."
+  expect: release-notes-writer
+- prompt: "Write tests that start the app against a real database and call the API."
+  expect: integration-test-writer
+- prompt: "Add an entry to CHANGELOG.md for the bug fix I just merged."
+  expect: changelog-updater
+- prompt: "What is the capital of France?"
+  expect: none
+- prompt: "Can you review the diff in the payment module for mistakes?"
+  expect: code-reviewer
+- prompt: "Here is a traceback from our worker: AttributeError: 'NoneType' object has no attribute 'id'. What is the cause?"
+  expect: python-debugger
+- prompt: "Which index would speed up SELECT * FROM events WHERE user_id = 7 ORDER BY created_at?"
+  expect: sql-optimizer
+- prompt: "Document every route in our REST API with parameters and example responses."
+  expect: api-doc-writer
+- prompt: "This class has no tests. Write tests for each public method."
+  expect: unit-test-writer
+- prompt: "Summarize what changed since the last tag for our users."
+  expect: release-notes-writer
+- prompt: "Test that the billing service and the ledger work correctly together."
+  expect: integration-test-writer
+- prompt: "Update the changelog with the change from pull request 212."
+  expect: changelog-updater
+- prompt: "Help me plan a birthday party for twelve children."
+  expect: none
+- prompt: "Check this change for style problems and anything that could break in production."
+  expect: code-reviewer
+- prompt: "The pytest run fails only on CI; find out why."
+  expect: python-debugger
+- prompt: "Rewrite this slow join so it stops scanning the whole table."
+  expect: sql-optimizer
+- prompt: "The /users/{id} endpoint has no docs; please describe its request and response."
+  expect: api-doc-writer
+- prompt: "Cover the discount calculator with unit tests, including edge cases."
+  expect: unit-test-writer
+- prompt: "Write a short announcement of the new features shipping this Friday."
+  expect: release-notes-writer
+- prompt: "Add end-to-end style tests for the signup flow across the web app and the mail service."
+  expect: integration-test-writer
+- prompt: "The change was merged this morning; record it in the changelog file."
+  expect: changelog-updater
+- prompt: "Translate this sentence into German: the weather is nice today."
+  expect: none
+- prompt: "I changed the retry logic in the HTTP client; give me a code review."
+  expect: code-reviewer
+- prompt: "An exception is raised when the config file is empty. Track down where."
+  expect: python-debugger
+- prompt: "Our dashboard query times out; can you tune the SQL?"
+  expect: sql-optimizer
+- prompt: "Produce API reference pages for the new webhook endpoints."
+  expect: api-doc-writer
+- prompt: "Write pytest tests for the slugify helper."
+  expect: unit-test-writer
+- prompt: "Turn these merged changes into release notes."
+  expect: release-notes-writer
+- prompt: "Write tests covering the order and inventory modules working together."
+  expect: integration-test-writer
+- prompt: "Write a short poem about autumn."
+  expect: none
+- prompt: "Look through the last commit and tell me what a reviewer would complain about."
+  expect: code-reviewer
+- prompt: "This script crashes with a ZeroDivisionError on some inputs. Find the root cause."
+  expect: python-debugger
+- prompt: "Explain why this query plan uses a sequential scan and fix it."
+  expect: sql-optimizer
+- prompt: "Describe the query parameters and status codes of GET /invoices for our developer portal."
+  expect: api-doc-writer
+- prompt: "I need tests for the small validator functions in utils.py."
+  expect: unit-test-writer
+- prompt: "Prepare the release notes for the v1.9 launch."
+  expect: release-notes-writer
+- prompt: "Recommend a good book about gardening."
+  expect: none
+- prompt: "Write tests for the checkout code."
+  expect: unit-test-writer
+- prompt: "Describe the merged changes in a form we can publish with the release."
+  expect: release-notes-writer
+- prompt: "Explain how a refrigerator keeps food cold."
+  expect: none
+- prompt: "Quanto é 15% de 240?"
+  expect: none
+- prompt: "Escreva um poema curto sobre o mar."
+  expect: none
+- prompt: "Qual é a capital do Brasil?"
+  expect: none
+- prompt: "Traduza para o inglês: bom dia, tudo bem?"
+  expect: none
+- prompt: "Me sugira um filme para o fim de semana."
+  expect: none

@@ -1,0 +1,188 @@
+{
+  "mode": "offline",
+  "set": {
+    "prompts": 50,
+    "sha256": "d667bb8bf4f205f832e138a30de585d12b586e138e71725d104641f95ff10f66"
+  },
+  "agents_count": 8,
+  "top1": {
+    "hits": 35,
+    "total": 39,
+    "rate": 0.8974
+  },
+  "top3": {
+    "hits": 37,
+    "total": 39,
+    "rate": 0.9487
+  },
+  "no_match": {
+    "hits": 11,
+    "total": 11,
+    "rate": 1.0
+  },
+  "agents": [
+    {
+      "name": "api-doc-writer",
+      "positives": 5,
+      "negatives": 45,
+      "false_positives": 0,
+      "too_small": false,
+      "top1": {
+        "hits": 5,
+        "total": 5,
+        "rate": 1.0
+      },
+      "top3": {
+        "hits": 5,
+        "total": 5,
+        "rate": 1.0
+      }
+    },
+    {
+      "name": "changelog-updater",
+      "positives": 3,
+      "negatives": 47,
+      "false_positives": 0,
+      "too_small": true,
+      "top1": {
+        "hits": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "top3": {
+        "hits": 3,
+        "total": 3,
+        "rate": 1.0
+      }
+    },
+    {
+      "name": "code-reviewer",
+      "positives": 5,
+      "negatives": 45,
+      "false_positives": 1,
+      "too_small": false,
+      "top1": {
+        "hits": 5,
+        "total": 5,
+        "rate": 1.0
+      },
+      "top3": {
+        "hits": 5,
+        "total": 5,
+        "rate": 1.0
+      }
+    },
+    {
+      "name": "integration-test-writer",
+      "positives": 4,
+      "negatives": 46,
+      "false_positives": 0,
+      "too_small": true,
+      "top1": {
+        "hits": 4,
+        "total": 4,
+        "rate": 1.0
+      },
+      "top3": {
+        "hits": 4,
+        "total": 4,
+        "rate": 1.0
+      }
+    },
+    {
+      "name": "python-debugger",
+      "positives": 5,
+      "negatives": 45,
+      "false_positives": 0,
+      "too_small": false,
+      "top1": {
+        "hits": 4,
+        "total": 5,
+        "rate": 0.8
+      },
+      "top3": {
+        "hits": 5,
+        "total": 5,
+        "rate": 1.0
+      }
+    },
+    {
+      "name": "release-notes-writer",
+      "positives": 6,
+      "negatives": 44,
+      "false_positives": 0,
+      "too_small": false,
+      "top1": {
+        "hits": 5,
+        "total": 6,
+        "rate": 0.8333
+      },
+      "top3": {
+        "hits": 5,
+        "total": 6,
+        "rate": 0.8333
+      }
+    },
+    {
+      "name": "sql-optimizer",
+      "positives": 5,
+      "negatives": 45,
+      "false_positives": 1,
+      "too_small": false,
+      "top1": {
+        "hits": 4,
+        "total": 5,
+        "rate": 0.8
+      },
+      "top3": {
+        "hits": 4,
+        "total": 5,
+        "rate": 0.8
+      }
+    },
+    {
+      "name": "unit-test-writer",
+      "positives": 6,
+      "negatives": 44,
+      "false_positives": 0,
+      "too_small": false,
+      "top1": {
+        "hits": 5,
+        "total": 6,
+        "rate": 0.8333
+      },
+      "top3": {
+        "hits": 6,
+        "total": 6,
+        "rate": 1.0
+      }
+    }
+  ],
+  "confusion": [
+    {
+      "item": 12,
+      "expect": "sql-optimizer",
+      "got": "none",
+      "prompt": "Which index would speed up SELECT * FROM events WHERE user_id = 7 ORDER BY creat"
+    },
+    {
+      "item": 20,
+      "expect": "python-debugger",
+      "got": "sql-optimizer",
+      "prompt": "The pytest run fails only on CI; find out why."
+    },
+    {
+      "item": 24,
+      "expect": "release-notes-writer",
+      "got": "none",
+      "prompt": "Write a short announcement of the new features shipping this Friday."
+    },
+    {
+      "item": 43,
+      "expect": "unit-test-writer",
+      "got": "code-reviewer",
+      "prompt": "Write tests for the checkout code."
+    }
+  ],
+  "note": "Candidates are matched by name and the platform is ignored (heuristic)."
+}

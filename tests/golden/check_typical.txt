@@ -1,6 +1,7 @@
 Agents
   claude dup: L0 not reached
     <ROOT>/claude-src/dup.md
+    L2: not measured
     Q06 warn: may compete with another agent
       Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.
       status: heuristic (threshold chosen by us)
@@ -8,10 +9,13 @@ Agents
       suggestion: Say in each description what is different about it, or merge the two.
   claude dup: L0 not reached
     <ROOT>/claude-src/sub/dup.md
+    L2: not measured
   claude good: L1
     <ROOT>/work/app/.claude/agents/good.md
+    L2: not measured
   claude shared: L0
     <ROOT>/work/app/.claude/agents/shared.md
+    L2: not measured
     Q02 warn: description does not say when to use the agent
       Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.
       status: heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)
@@ -25,6 +29,7 @@ Agents
       suggestion: Run `agentcellar where` to see which copy wins, then keep one or rename the others.
   claude twin-a: L0
     <ROOT>/claude-src/twin-a.md
+    L2: not measured
     Q06 warn: may compete with another agent
       Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.
       status: heuristic (threshold chosen by us)
@@ -32,8 +37,10 @@ Agents
       suggestion: Say in each description what is different about it, or merge the two.
   claude twin-b: L0 (see Q06 under twin-a)
     <ROOT>/claude-src/twin-b.md
+    L2: not measured
   claude vague: L0
     <ROOT>/claude-src/vague.md
+    L2: not measured
     Q01 warn: description too short
       The description has fewer than 30 characters, too little to say what the agent is for.
       status: heuristic (threshold chosen by us)
@@ -61,6 +68,7 @@ Agents
       suggestion: Check the spelling against the Claude Code documentation.
   claude wide: L0
     <ROOT>/claude-src/wide.md
+    L2: not measured
     Q02 warn: description does not say when to use the agent
       Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.
       status: heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)
@@ -73,8 +81,10 @@ Agents
       suggestion: Drop a tool it does not need, or add `disallowedTools`.
   codex fine: L1
     <ROOT>/codex-src/fine.toml
+    L2: not measured
   codex other-name: L1
     <ROOT>/codex-src/renamed.toml
+    L2: not measured
     Q08 info: file name differs from name
       The `name` field is the identity of the agent, and the file name is different.
       status: verified (https://code.claude.com/docs/en/sub-agents; Codex 0.171.0, 2026-12-17)
@@ -100,4 +110,4 @@ Summary
   findings by severity: warn 9, info 5
   agents by level: L1 3, L0 5, L0 not reached 2
 This checks structure, not whether the agent works well; that needs running it, which a later release will do.
-L2 and above are not measured by this version
+L3 and above are not measured by this version

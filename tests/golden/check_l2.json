@@ -1,0 +1,142 @@
+{
+  "limit": "This checks structure, not whether the agent works well; that needs running it, which a later release will do.",
+  "levels_note": "L3 and above are not measured by this version",
+  "summary": {
+    "by_rule": {},
+    "by_severity": {
+      "warn": 0,
+      "info": 0
+    },
+    "by_level": {
+      "L2": 1,
+      "L1": 4,
+      "L0": 0,
+      "L0 not reached": 0
+    }
+  },
+  "agents": [
+    {
+      "platform": "claude",
+      "name": "st-none",
+      "path": "<ROOT>/claude-src/st-none.md",
+      "level": "L1",
+      "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "st-notreached",
+      "path": "<ROOT>/claude-src/st-notreached.md",
+      "level": "L1",
+      "see": null,
+      "l2": {
+        "state": "not reached",
+        "label": "heuristic",
+        "tools": [
+          {
+            "tool": "claude",
+            "version": "9.9.9",
+            "model": "haiku",
+            "date": "2026-12-17",
+            "state": "not reached",
+            "recall": 0.6,
+            "positives": 5,
+            "negatives": 19,
+            "correct": 3,
+            "false_positives": 0,
+            "errors": 0
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "st-reached",
+      "path": "<ROOT>/claude-src/st-reached.md",
+      "level": "L2",
+      "see": null,
+      "l2": {
+        "state": "reached",
+        "label": "heuristic",
+        "tools": [
+          {
+            "tool": "claude",
+            "version": "9.9.9",
+            "model": "haiku",
+            "date": "2026-12-17",
+            "state": "reached",
+            "recall": 1.0,
+            "positives": 5,
+            "negatives": 19,
+            "correct": 5,
+            "false_positives": 0,
+            "errors": 0
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "st-small",
+      "path": "<ROOT>/claude-src/st-small.md",
+      "level": "L1",
+      "see": null,
+      "l2": {
+        "state": "too small to rate",
+        "label": "heuristic",
+        "tools": [
+          {
+            "tool": "claude",
+            "version": "9.9.9",
+            "model": "haiku",
+            "date": "2026-12-17",
+            "state": "too small to rate",
+            "recall": 1.0,
+            "positives": 3,
+            "negatives": 21,
+            "correct": 3,
+            "false_positives": 0,
+            "errors": 0
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "st-stale",
+      "path": "<ROOT>/claude-src/st-stale.md",
+      "level": "L1",
+      "see": null,
+      "l2": {
+        "state": "stale",
+        "label": "heuristic",
+        "tools": [
+          {
+            "tool": "claude",
+            "version": "9.9.9",
+            "model": "haiku",
+            "date": "2026-12-17",
+            "state": "stale",
+            "recall": 1.0,
+            "positives": 5,
+            "negatives": 19,
+            "correct": 5,
+            "false_positives": 0,
+            "errors": 0
+          }
+        ]
+      },
+      "findings": []
+    }
+  ],
+  "not_loaded": [],
+  "notes": []
+}

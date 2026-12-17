@@ -136,7 +136,7 @@ def test_check_says_the_limit_and_that_findings_are_not_a_gate(env):
     assert code == 0
     assert out.endswith(
         "that needs running it, which a later release will do.\n"
-        "L2 and above are not measured by this version\n"
+        "L3 and above are not measured by this version\n"
     )
 
 

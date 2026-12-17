@@ -18,6 +18,9 @@ SRC = ROOT / "src" / "agentcellar"
 TEXT_SUFFIXES = {".py", ".md", ".toml", ".yml", ".yaml", ".json", ".txt", ""}
 # Files that may hold non-English text on purpose (the character range below is in this file).
 NON_ENGLISH_ALLOWED = {"tests/test_repo_rules.py"}
+# The routing fixture holds a few prompts in Portuguese on purpose: they must be left unrouted
+# (ADR 0021). Only this folder is allowed; the rest of the repository stays English.
+NON_ENGLISH_ALLOWED_FOLDERS = ("tests/fixtures/routing/",)
 EMAIL_ALLOWED = ("noreply@anthropic.com", "noreply@github.com")
 
 
@@ -56,7 +59,9 @@ def test_repository_text_is_english():
     offenders = [
         rel(p)
         for p in tracked_files()
-        if rel(p) not in NON_ENGLISH_ALLOWED and accented.search(p.read_text(encoding="utf-8"))
+        if rel(p) not in NON_ENGLISH_ALLOWED
+        and not rel(p).startswith(NON_ENGLISH_ALLOWED_FOLDERS)
+        and accented.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == [], f"non-English characters found in: {offenders}"
 
@@ -114,6 +119,7 @@ CORE: list[str] = [
     "agent_map.py",
     "quality_rules.py",
     "quality.py",
+    "routing.py",
 ]
 # Modules that are not core: the package root, backends, edge adapters and front ends.
 EDGES = {
@@ -130,6 +136,8 @@ EDGES = {
     "init_env.py",
     "locations_fs.py",
     "map_fs.py",
+    "eval_files.py",
+    "eval_live.py",
 }
 FORBIDDEN_IN_CORE = ("sqlite3", "mcp", "agentcellar.cli")
 

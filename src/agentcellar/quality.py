@@ -26,17 +26,19 @@ from agentcellar.quality_rules import (
     status_text,
 )
 from agentcellar.retrieval import tokenize
+from agentcellar.routing import L2, StoredResult, l2_data, l2_for, l2_lines
 from agentcellar.translate import scan_instructions, tool_names
 
 LIMIT = (
     "This checks structure, not whether the agent works well; that needs running it, "
     "which a later release will do."
 )
-LEVELS_NOTE = "L2 and above are not measured by this version"
+LEVELS_NOTE = "L3 and above are not measured by this version"
+L2_LEVEL = "L2"
 L1 = "L1"
 L0 = "L0"
 NOT_REACHED = "L0 not reached"
-LEVELS = (L1, L0, NOT_REACHED)
+LEVELS = (L2_LEVEL, L1, L0, NOT_REACHED)
 CODEX_SUFFIX = ".toml"
 CLAUDE_SUFFIX = ".md"
 # What the Claude reader says when `description` is absent; a test pins it.
@@ -65,6 +67,7 @@ class AgentResult:
     level: str
     findings: tuple[Finding, ...]
     see: str | None = None
+    l2: L2 | None = None
 
 
 @dataclass(frozen=True)
@@ -184,8 +187,10 @@ def build_report(
     nothing_registered: bool,
     name: str | None = None,
     notes: Sequence[str] = (),
+    results: Mapping[tuple[str, str], Sequence[StoredResult]] | None = None,
 ) -> Report:
-    """Check every agent; show those named `name`, or all. Pairs and levels use all agents."""
+    """Check every agent; show those named `name`, or all. Pairs and levels use all agents.
+    `results`: stored routing results by `(platform, name)`; level L2 needs L1 and a fresh one."""
     ordered = sorted(agents, key=lambda a: (a.platform, a.name, a.source_path))
     divergent: dict[tuple[str, str], list[str]] = {}
     if found is not None:
@@ -215,7 +220,8 @@ def build_report(
     copies = Counter(
         (_source_root(a.source_path, source_roots), a.platform, a.name) for a in ordered
     )
-    results = []
+    checked = []
+    stored = results or {}
     for index, agent in enumerate(ordered):
         if not chosen[index]:
             continue
@@ -226,14 +232,17 @@ def build_report(
         see = None
         if level == L0 and first is not None and not any(f.rule.id == "Q06" for f in own):
             see = f"see Q06 under {shown(ordered[first].name)}"
-        results.append(
+        l2 = l2_for(agent.name, agent.content_hash, stored.get((agent.platform, agent.name), ()))
+        if level == L1 and l2.reached:
+            level = L2_LEVEL
+        checked.append(
             AgentResult(
-                agent.platform, shown(agent.name), shown(agent.source_path), level, own, see
+                agent.platform, shown(agent.name), shown(agent.source_path), level, own, see, l2
             )
         )
     skipped_notes = [] if found is not None else ["the map could not be built: Q07 was not checked"]
     return Report(
-        tuple(results),
+        tuple(checked),
         tuple(_not_loaded(skipped)) if name is None else (),
         tuple(shown(n) for n in (*notes, *skipped_notes)),
         nothing_registered,
@@ -269,7 +278,9 @@ def summary(report: Report) -> dict[str, dict[str, int]]:
     return {
         "by_rule": {r.id: by_rule[r.id] for r in RULES if by_rule[r.id]},
         "by_severity": {s: by_severity[s] for s in ("warn", "info")},
-        "by_level": {level: by_level[level] for level in LEVELS},
+        "by_level": {
+            level: by_level[level] for level in LEVELS if by_level[level] or level != L2_LEVEL
+        },
     }
 
 
@@ -299,6 +310,7 @@ def check_data(report: Report) -> dict[str, Any]:
                 "path": a.path,
                 "level": a.level,
                 "see": a.see,
+                "l2": l2_data(a.l2) if a.l2 else None,
                 "findings": [_finding_data(f) for f in a.findings],
             }
             for a in report.agents
@@ -342,6 +354,7 @@ def check_text(report: Report) -> str:
         for a in report.agents:
             level = f"{a.level} ({a.see})" if a.see else a.level
             lines += [f"  {a.platform} {a.name}: {level}", f"    {a.path}"]
+            lines += [f"    {line}" for line in l2_lines(a.l2)] if a.l2 else []
             for f in a.findings:
                 lines += _finding_lines(f, "    ")
         if report.not_loaded:

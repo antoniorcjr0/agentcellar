@@ -10,6 +10,7 @@ import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
@@ -26,6 +27,19 @@ from agentcellar.cellar import (
     restore,
 )
 from agentcellar.cellar_files import CellarFiles, locked_session
+from agentcellar.eval_files import read_results, write_result
+from agentcellar.eval_live import (
+    LIMITATIONS,
+    REFUSAL,
+    TOOLS,
+    VARIABLE,
+    LiveError,
+    find_program,
+    login_problem,
+    mirror_names,
+    plan_text,
+    run_live,
+)
 from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
 from agentcellar.init_env import codex_project_trust, discover, execute, registered_paths
 from agentcellar.init_plan import (
@@ -57,7 +71,7 @@ from agentcellar.locations import (
 )
 from agentcellar.locations_fs import read_locations
 from agentcellar.map_fs import DEFAULT_DEPTH, current_project_root, default_roots, map_roots
-from agentcellar.models import PLATFORMS, Platform, Skipped
+from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
 from agentcellar.quality import agent_folders, build_report, check_data, check_text
 from agentcellar.replica_files import apply_plan, make_plan, promote_request, read_manifest
 from agentcellar.replicate import (
@@ -68,6 +82,22 @@ from agentcellar.replicate import (
     render,
     source_platform,
     unpaired,
+)
+from agentcellar.routing import (
+    MAX_BYTES,
+    LiveRun,
+    RoutingSet,
+    RoutingSetError,
+    StoredResult,
+    check_expectations,
+    live_data,
+    live_text,
+    offline_data,
+    offline_rows,
+    offline_text,
+    parse_set,
+    result_record,
+    sample,
 )
 from agentcellar.sources import (
     Loaded,
@@ -182,6 +212,21 @@ def build_parser() -> argparse.ArgumentParser:
     checker.add_argument("--platform", choices=PLATFORMS)
     checker.add_argument("--json", action="store_true", dest="as_json")
     checker.add_argument("--report", metavar="FILE")
+
+    evaluator = commands.add_parser("eval", help="measure whether the right agent is chosen")
+    evaluation = evaluator.add_subparsers(dest="action", required=True)
+    routing = evaluation.add_parser(
+        "routing", help="L2: is the right agent chosen from its description? (ADR 0021)"
+    )
+    routing.add_argument("set", metavar="SET", help="a YAML list of {prompt, expect}")
+    mode = routing.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--offline", action="store_true", help="the search baseline: no model, free")
+    mode.add_argument(
+        "--live", choices=sorted(TOOLS), help=f"run the real tool; needs {VARIABLE}=1 and a yes"
+    )
+    routing.add_argument("--yes", action="store_true", help="skip the question, not the variable")
+    routing.add_argument("--max-prompts", type=int, metavar="N", help="lower the cap of prompts")
+    routing.add_argument("--json", action="store_true", dest="as_json")
 
     replicator = commands.add_parser(
         "replicate", help="translate an agent to the other platform, after you confirm a plan"
@@ -624,6 +669,11 @@ def run_check(args: argparse.Namespace) -> int:
     registered = [s.path for s in load_sources(home)] if home.is_dir() else []
     loaded = load_agents(home, args.platform) if home.is_dir() else Loaded(True, [], [], ())
     notes: list[str] = []
+    results: dict[tuple[str, str], list[StoredResult]] = {}
+    problems: list[str] = []
+    if home.is_dir():
+        results, problems = read_results(home, [(a.platform, a.name) for a in loaded.agents])
+    notes += problems
     try:
         roots = default_roots(Path.home(), Path.cwd())
         mapped = map_roots(roots, DEFAULT_DEPTH, os.environ, str(Path.home()))
@@ -644,6 +694,7 @@ def run_check(args: argparse.Namespace) -> int:
         loaded.nothing_registered,
         args.name,
         notes,
+        results,
     )
     if args.name is not None and not report.agents:
         print(
@@ -665,6 +716,113 @@ def run_check(args: argparse.Namespace) -> int:
             print(f"error: {target} already exists; --report never overwrites", file=sys.stderr)
             return 2
         print(f"written to {target}")
+    return 0
+
+
+def read_set(path: Path) -> bytes:
+    if not path.is_file():
+        raise RoutingSetError(f"{path} is not a file")
+    with open(path, "rb") as handle:
+        return handle.read(MAX_BYTES + 1)
+
+
+def run_eval(args: argparse.Namespace) -> int:
+    """`eval routing`: the gate of the live runner comes first, then the set, then the agents."""
+    if args.live and os.environ.get(VARIABLE) != "1":
+        print(REFUSAL, file=sys.stderr)
+        return 2
+    try:
+        routing = parse_set(read_set(Path(args.set).expanduser()))
+    except (RoutingSetError, OSError) as exc:
+        print(f"error: {printable(str(exc))}", file=sys.stderr)
+        return 2
+    home = agentcellar_home()
+    loaded = load_agents(home, args.live) if home.is_dir() else Loaded(True, [], [], ())
+    if not loaded.agents:
+        print(
+            "error: no agents to test. Register a folder of agent files with: "
+            "agentcellar sources add <path>",
+            file=sys.stderr,
+        )
+        return 2
+    print_warnings(loaded.skipped)
+    try:
+        check_expectations(routing.items, {a.name for a in loaded.agents})
+    except RoutingSetError as exc:
+        print(f"error: {printable(str(exc))}", file=sys.stderr)
+        return 2
+    if not args.live:
+        names = sorted({a.name for a in loaded.agents})
+        rows = offline_rows(routing.items, loaded.agents)
+        if args.as_json:
+            data = offline_data(rows, names, routing)
+            sys.stdout.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        else:
+            sys.stdout.write(offline_text(rows, names, routing))
+        return 0
+    return run_live_eval(args, routing, loaded.agents, home)
+
+
+def run_live_eval(
+    args: argparse.Namespace, routing: RoutingSet, agents: Sequence[Agent], home: Path
+) -> int:
+    caps = TOOLS[args.live]
+    limit = caps.max_prompts
+    if args.max_prompts is not None:
+        if not 1 <= args.max_prompts <= caps.max_prompts:
+            print(f"error: --max-prompts must be from 1 to {caps.max_prompts}", file=sys.stderr)
+            return 2
+        limit = args.max_prompts
+    exe = find_program(args.live)
+    problem = f"{args.live} is not on the PATH" if exe is None else login_problem(args.live)
+    try:
+        names = mirror_names(agents)
+    except LiveError as exc:
+        problem = problem or str(exc)
+    if problem or exe is None:
+        print(f"error: {printable(problem or '')}", file=sys.stderr)
+        return 2
+    chosen = [routing.items[i] for i in sample(routing.items, limit)]
+    out = sys.stderr if args.as_json else sys.stdout  # `--json` keeps stdout for the data
+    print(plan_text(args.live, caps, chosen, len(routing.items), names, home), file=out)
+    if not args.yes:
+        print(f"Run {len(chosen)} prompts with {args.live}? Type y to confirm: ", end="", file=out)
+        out.flush()
+        if sys.stdin.readline().strip().lower() != "y":
+            print("not confirmed: nothing was run", file=out)
+            return 1
+    try:
+        version, runs = run_live(args.live, exe, agents, chosen, caps)
+    except LiveError as exc:
+        print(f"error: {printable(str(exc))}", file=sys.stderr)
+        return 1
+    model = caps.model + (f", reasoning effort {caps.effort}" if caps.effort else "")
+    live = LiveRun(
+        args.live,
+        version,
+        model,
+        tuple(names),
+        tuple(runs),
+        len(routing.items),
+        routing.sha256,
+        LIMITATIONS[args.live],
+    )
+    date = datetime.now(UTC).strftime("%Y-%m-%d")
+    by_name = {a.name: a for a in agents}
+    written = [
+        str(
+            write_result(
+                home, args.live, n, date, result_record(live, n, by_name[n].content_hash, date)
+            )
+        )
+        for n in names
+    ]
+    if args.as_json:
+        sys.stdout.write(json.dumps(live_data(live, written), indent=2, ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write(
+            live_text(live, f"Results written: {len(written)} files under {home / 'evals'}")
+        )
     return 0
 
 
@@ -865,6 +1023,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_scan(args)
         if args.command == "check":
             return run_check(args)
+        if args.command == "eval":
+            return run_eval(args)
         if args.command == "replicate":
             return run_replicate(args)
         if args.command == "promote":

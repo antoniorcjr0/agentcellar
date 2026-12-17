@@ -1,6 +1,6 @@
 {
   "limit": "This checks structure, not whether the agent works well; that needs running it, which a later release will do.",
-  "levels_note": "L2 and above are not measured by this version",
+  "levels_note": "L3 and above are not measured by this version",
   "summary": {
     "by_rule": {
       "Q01": 2,
@@ -31,6 +31,11 @@
       "path": "<ROOT>/claude-src/dup.md",
       "level": "L0 not reached",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": [
         {
           "rule": "Q06",
@@ -52,6 +57,11 @@
       "path": "<ROOT>/claude-src/sub/dup.md",
       "level": "L0 not reached",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": []
     },
     {
@@ -60,6 +70,11 @@
       "path": "<ROOT>/work/app/.claude/agents/good.md",
       "level": "L1",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": []
     },
     {
@@ -68,6 +83,11 @@
       "path": "<ROOT>/work/app/.claude/agents/shared.md",
       "level": "L0",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": [
         {
           "rule": "Q02",
@@ -102,6 +122,11 @@
       "path": "<ROOT>/claude-src/twin-a.md",
       "level": "L0",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": [
         {
           "rule": "Q06",
@@ -123,6 +148,11 @@
       "path": "<ROOT>/claude-src/twin-b.md",
       "level": "L0",
       "see": "see Q06 under twin-a",
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": []
     },
     {
@@ -131,6 +161,11 @@
       "path": "<ROOT>/claude-src/vague.md",
       "level": "L0",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": [
         {
           "rule": "Q01",
@@ -200,6 +235,11 @@
       "path": "<ROOT>/claude-src/wide.md",
       "level": "L0",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": [
         {
           "rule": "Q02",
@@ -233,6 +273,11 @@
       "path": "<ROOT>/codex-src/fine.toml",
       "level": "L1",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": []
     },
     {
@@ -241,6 +286,11 @@
       "path": "<ROOT>/codex-src/renamed.toml",
       "level": "L1",
       "see": null,
+      "l2": {
+        "state": "not measured",
+        "label": "heuristic",
+        "tools": []
+      },
       "findings": [
         {
           "rule": "Q08",

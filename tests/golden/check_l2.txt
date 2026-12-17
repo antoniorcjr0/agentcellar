@@ -1,0 +1,23 @@
+Agents
+  claude st-none: L1
+    <ROOT>/claude-src/st-none.md
+    L2: not measured
+  claude st-notreached: L1
+    <ROOT>/claude-src/st-notreached.md
+    L2 claude haiku 2026-12-17: not reached, recall 3/5 (0.60), false positives 0
+  claude st-reached: L2
+    <ROOT>/claude-src/st-reached.md
+    L2 claude haiku 2026-12-17: reached, recall 5/5 (1.00), false positives 0, heuristic
+  claude st-small: L1
+    <ROOT>/claude-src/st-small.md
+    L2 claude haiku 2026-12-17: too small to rate (positives 3, negatives 21)
+  claude st-stale: L1
+    <ROOT>/claude-src/st-stale.md
+    L2 claude haiku 2026-12-17: stale, the agent file changed since this run
+Nothing found in 5 agents.
+Summary
+  findings by rule: none
+  findings by severity: warn 0, info 0
+  agents by level: L2 1, L1 4, L0 0, L0 not reached 0
+This checks structure, not whether the agent works well; that needs running it, which a later release will do.
+L3 and above are not measured by this version

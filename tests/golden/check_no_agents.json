@@ -1,6 +1,6 @@
 {
   "limit": "This checks structure, not whether the agent works well; that needs running it, which a later release will do.",
-  "levels_note": "L2 and above are not measured by this version",
+  "levels_note": "L3 and above are not measured by this version",
   "summary": {
     "by_rule": {},
     "by_severity": {

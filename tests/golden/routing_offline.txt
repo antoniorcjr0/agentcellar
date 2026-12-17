@@ -1,0 +1,22 @@
+Routing, offline baseline: the search behind `find`, no model
+Set: 50 prompts, sha256 d667bb8bf4f2
+Agents: 8
+Top-1, prompts expecting an agent: 35/39 (0.90)
+Top-3, prompts expecting an agent: 37/39 (0.95)
+Correct no-match, prompts expecting none: 11/11 (1.00)
+Per agent
+  api-doc-writer: positives 5, negatives 45, top-1 5/5 (1.00), top-3 5/5 (1.00), false positives 0
+  changelog-updater: positives 3, negatives 47, top-1 3/3 (1.00), top-3 3/3 (1.00), false positives 0, too small to rate
+  code-reviewer: positives 5, negatives 45, top-1 5/5 (1.00), top-3 5/5 (1.00), false positives 1
+  integration-test-writer: positives 4, negatives 46, top-1 4/4 (1.00), top-3 4/4 (1.00), false positives 0, too small to rate
+  python-debugger: positives 5, negatives 45, top-1 4/5 (0.80), top-3 5/5 (1.00), false positives 0
+  release-notes-writer: positives 6, negatives 44, top-1 5/6 (0.83), top-3 5/6 (0.83), false positives 0
+  sql-optimizer: positives 5, negatives 45, top-1 4/5 (0.80), top-3 4/5 (0.80), false positives 1
+  unit-test-writer: positives 6, negatives 44, top-1 5/6 (0.83), top-3 6/6 (1.00), false positives 0
+Confusion, 4 wrong
+  item 12: expected sql-optimizer, got none: Which index would speed up SELECT * FROM events WHERE user_id = 7 ORDER BY creat
+  item 20: expected python-debugger, got sql-optimizer: The pytest run fails only on CI; find out why.
+  item 24: expected release-notes-writer, got none: Write a short announcement of the new features shipping this Friday.
+  item 43: expected unit-test-writer, got code-reviewer: Write tests for the checkout code.
+Candidates are matched by name and the platform is ignored (heuristic).
+This is the free baseline of the search, not the choice a model makes.
