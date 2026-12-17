@@ -1,6 +1,7 @@
 """Command line entry point. Thin: parses arguments, calls the core and the sources, prints."""
 
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -27,10 +28,20 @@ from agentcellar.cellar import (
     restore,
 )
 from agentcellar.cellar_files import CellarFiles, locked_session
-from agentcellar.eval_files import read_results, write_result
+from agentcellar.eval_files import (
+    create_tasks_file,
+    read_results,
+    read_task_results,
+    read_tasks_file,
+    tasks_path,
+    workspace_source,
+    write_result,
+)
 from agentcellar.eval_live import (
     LIMITATIONS,
     REFUSAL,
+    TASK_LIMITATIONS,
+    TASK_TOOLS,
     TOOLS,
     VARIABLE,
     LiveError,
@@ -39,6 +50,8 @@ from agentcellar.eval_live import (
     mirror_names,
     plan_text,
     run_live,
+    run_tasks,
+    tool_grant,
 )
 from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
 from agentcellar.init_env import codex_project_trust, discover, execute, registered_paths
@@ -109,6 +122,18 @@ from agentcellar.sources import (
     normalize,
     remove_source,
 )
+from agentcellar.tasks import (
+    MAX_RUNS,
+    SKELETON,
+    StoredTasks,
+    Task,
+    TaskSetError,
+    parse_tasks,
+    select,
+)
+from agentcellar.tasks import plan_text as tasks_plan_text
+from agentcellar.tasks import result_record as tasks_record
+from agentcellar.tasks import run_text as tasks_run_text
 
 DESCRIPTION_WIDTH = 60
 MAX_TABLE_PROJECTS = 50  # heuristic: the map table of `init` stays readable; the list is complete
@@ -213,7 +238,9 @@ def build_parser() -> argparse.ArgumentParser:
     checker.add_argument("--json", action="store_true", dest="as_json")
     checker.add_argument("--report", metavar="FILE")
 
-    evaluator = commands.add_parser("eval", help="measure whether the right agent is chosen")
+    evaluator = commands.add_parser(
+        "eval", help="measure whether the right agent is chosen (L2) and does the task well (L3)"
+    )
     evaluation = evaluator.add_subparsers(dest="action", required=True)
     routing = evaluation.add_parser(
         "routing", help="L2: is the right agent chosen from its description? (ADR 0021)"
@@ -227,6 +254,26 @@ def build_parser() -> argparse.ArgumentParser:
     routing.add_argument("--yes", action="store_true", help="skip the question, not the variable")
     routing.add_argument("--max-prompts", type=int, metavar="N", help="lower the cap of prompts")
     routing.add_argument("--json", action="store_true", dest="as_json")
+    starter = evaluation.add_parser(
+        "init", help="L3: write a skeleton tasks.yml for an agent; never overwrites (ADR 0022)"
+    )
+    starter.add_argument("agent")
+    starter.add_argument("--platform", choices=PLATFORMS)
+    runner = evaluation.add_parser(
+        "run", help="L3: run the real agent on its tasks and grade the outcome (ADR 0022)"
+    )
+    runner.add_argument("agent")
+    runner.add_argument("--tool", required=True, choices=sorted(TASK_TOOLS))
+    runner.add_argument("--trials", type=int, default=3, metavar="K", help="trials per task")
+    runner.add_argument("--tasks", metavar="ID,ID", help="run only these tasks")
+    runner.add_argument("--model", metavar="NAME", help="the model of the tool")
+    runner.add_argument(
+        "--allow-commands", action="store_true", help="let graders run their commands"
+    )
+    runner.add_argument(
+        "--allow-tools", action="store_true", help="give the agent the tools of its file"
+    )
+    runner.add_argument("--yes", action="store_true", help="skip the question, not the variable")
 
     replicator = commands.add_parser(
         "replicate", help="translate an agent to the other platform, after you confirm a plan"
@@ -670,9 +717,13 @@ def run_check(args: argparse.Namespace) -> int:
     loaded = load_agents(home, args.platform) if home.is_dir() else Loaded(True, [], [], ())
     notes: list[str] = []
     results: dict[tuple[str, str], list[StoredResult]] = {}
+    task_results: dict[tuple[str, str], list[StoredTasks]] = {}
     problems: list[str] = []
     if home.is_dir():
-        results, problems = read_results(home, [(a.platform, a.name) for a in loaded.agents])
+        pairs = [(a.platform, a.name) for a in loaded.agents]
+        results, problems = read_results(home, pairs)
+        task_results, task_problems = read_task_results(home, pairs)
+        problems += task_problems
     notes += problems
     try:
         roots = default_roots(Path.home(), Path.cwd())
@@ -695,6 +746,7 @@ def run_check(args: argparse.Namespace) -> int:
         args.name,
         notes,
         results,
+        task_results,
     )
     if args.name is not None and not report.agents:
         print(
@@ -728,6 +780,10 @@ def read_set(path: Path) -> bytes:
 
 def run_eval(args: argparse.Namespace) -> int:
     """`eval routing`: the gate of the live runner comes first, then the set, then the agents."""
+    if args.action == "init":
+        return run_eval_init(args)
+    if args.action == "run":
+        return run_eval_tasks(args)
     if args.live and os.environ.get(VARIABLE) != "1":
         print(REFUSAL, file=sys.stderr)
         return 2
@@ -761,6 +817,164 @@ def run_eval(args: argparse.Namespace) -> int:
             sys.stdout.write(offline_text(rows, names, routing))
         return 0
     return run_live_eval(args, routing, loaded.agents, home)
+
+
+def one_agent(agents: Sequence[Agent], name: str, platform: str | None) -> tuple[Agent | None, str]:
+    named = [a for a in agents if a.name == name and platform in (None, a.platform)]
+    if not named:
+        return None, f"no agent named {printable(name)!r} among the registered agents"
+    if len({a.platform for a in named}) > 1:
+        return None, f"{printable(name)!r} exists on both platforms; add --platform"
+    if len(named) > 1:
+        return None, f"the name {printable(name)!r} is defined more than once; keep one"
+    return named[0], ""
+
+
+def load_for_eval(args: argparse.Namespace, home: Path, platform: Platform | None) -> Agent | None:
+    loaded = load_agents(home, platform) if home.is_dir() else Loaded(True, [], [], ())
+    agent, problem = one_agent(loaded.agents, args.agent, platform)
+    if agent is None:
+        print(f"error: {problem}", file=sys.stderr)
+    return agent
+
+
+def run_eval_init(args: argparse.Namespace) -> int:
+    """`eval init`: write the skeleton once, in exclusive mode, inside the home."""
+    home = agentcellar_home()
+    agent = load_for_eval(args, home, args.platform)
+    if agent is None:
+        return 2
+    try:
+        path = create_tasks_file(home, agent.platform, agent.name, SKELETON)
+    except FileExistsError:
+        target = tasks_path(home, agent.platform, agent.name)
+        print(f"error: {target} already exists; init never overwrites it", file=sys.stderr)
+        return 2
+    print(f"written: {path}")
+    print(
+        f"Edit it, then run: agentcellar eval run {printable(agent.name)} --tool {agent.platform}"
+    )
+    return 0
+
+
+def tasks_problem(args: argparse.Namespace, tasks: Sequence[Task]) -> str | None:
+    """What stops the run before anything starts, judged from the set and the flags alone."""
+    commands = [t.id for t in tasks if t.commands]
+    if commands and not args.allow_commands:
+        return (
+            f"the tasks {', '.join(commands)} have grader commands; add --allow-commands to "
+            "run them"
+        )
+    runs = len(tasks) * args.trials
+    if args.trials < 1:
+        return "--trials must be at least 1"
+    if runs > MAX_RUNS:
+        return (
+            f"{len(tasks)} tasks x {args.trials} trials = {runs} runs, more than the cap of "
+            f"{MAX_RUNS}; lower --trials or choose tasks with --tasks"
+        )
+    return None
+
+
+def run_eval_tasks(args: argparse.Namespace) -> int:
+    """`eval run`: the gate comes first, then the set, then the program, then the plan."""
+    if os.environ.get(VARIABLE) != "1":
+        print(REFUSAL, file=sys.stderr)
+        return 2
+    home, caps = agentcellar_home(), TASK_TOOLS[args.tool]
+    agent = load_for_eval(args, home, args.tool)
+    if agent is None:
+        return 2
+    path = tasks_path(home, agent.platform, agent.name)
+    try:
+        wanted = [t.strip() for t in args.tasks.split(",") if t.strip()] if args.tasks else None
+        loaded = parse_tasks(read_tasks_file(path))
+        chosen = select(loaded.tasks, wanted)
+        problem = tasks_problem(args, chosen)
+        if problem:
+            raise TaskSetError(problem)
+        for task in chosen:
+            workspace_source(path.parent, task.workspace)
+        tools = tool_grant(args.tool, agent, args.allow_tools)[1]
+        data = read_agent_file(agent)
+    except (TaskSetError, LiveError, OSError) as exc:
+        print(f"error: {printable(str(exc))}", file=sys.stderr)
+        return 2
+    exe = find_program(args.tool)
+    problem = f"{args.tool} is not on the PATH" if exe is None else login_problem(args.tool)
+    if problem or exe is None:
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
+    model = args.model or caps.model
+    model_text = model + (f", reasoning effort {caps.effort}" if caps.effort else "")
+    print(
+        tasks_plan_text(
+            tool=args.tool,
+            agent=agent.name,
+            agent_path=agent.source_path,
+            tasks=chosen,
+            trials=args.trials,
+            model=model_text,
+            timeout=caps.timeout,
+            effort=caps.effort,
+            tools=tools,
+            allow_tools=args.allow_tools,
+            result_folder=str(path.parent),
+        )
+    )
+    if not args.yes:
+        count = len(chosen) * args.trials
+        print(f"Run {count} trials with {args.tool}? Type y to confirm: ", end="")
+        sys.stdout.flush()
+        if sys.stdin.readline().strip().lower() != "y":
+            print("not confirmed: nothing was run")
+            return 1
+    try:
+        version, runs = run_tasks(
+            args.tool,
+            exe,
+            agent,
+            data,
+            chosen,
+            path.parent,
+            args.trials,
+            caps,
+            args.model,
+            args.allow_tools,
+        )
+    except LiveError as exc:
+        print(f"error: {printable(str(exc))}", file=sys.stderr)
+        return 1
+    date = datetime.now(UTC).strftime("%Y-%m-%d")
+    record = tasks_record(
+        runs,
+        tool=args.tool,
+        version=version,
+        model=model_text,
+        trials=args.trials,
+        name=agent.name,
+        agent_sha256=agent.content_hash,
+        tasks_sha256=loaded.sha256,
+        date=date,
+        read_only=not args.allow_tools,
+        limitation=TASK_LIMITATIONS[args.tool],
+    )
+    written = write_result(home, agent.platform, agent.name, date, record, "tasks")
+    sys.stdout.write(
+        tasks_run_text(
+            runs, args.tool, version, model_text, args.trials, f"Result written: {written}"
+        )
+    )
+    return 0
+
+
+def read_agent_file(agent: Agent) -> bytes:
+    """The bytes of the real agent file, which must still be what was read."""
+    with open(agent.source_path, "rb") as handle:
+        data = handle.read()
+    if hashlib.sha256(data).hexdigest() != agent.content_hash:
+        raise LiveError("the agent file changed while it was being read; try again")
+    return data
 
 
 def run_live_eval(

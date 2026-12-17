@@ -17,6 +17,10 @@ MIN_DESCRIPTION = 30
 MIN_INSTRUCTIONS = 200
 MAX_INSTRUCTIONS = 20_000
 COMPETE_JACCARD = 0.6
+# Level L3 (ADR 0022), `heuristic`: the rate is 4 of 5, as integers so no float decides a level.
+L3_MIN_TASKS = 5
+L3_MIN_TRIALS = 3
+L3_RATE_NUM, L3_RATE_DEN = 4, 5
 
 # What the Codex reader says first when a required key is absent; a test pins it.
 MISSING_KEY_PREFIX = "missing required key"

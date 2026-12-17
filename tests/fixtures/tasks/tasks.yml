@@ -1,0 +1,27 @@
+# The demo task set of ADR 0022: four tasks for the generic agent `fact-reporter`.
+# Each workspace is a folder next to this file with one text file in it.
+tasks:
+  - id: report-colour
+    prompt: "Read notes.txt and report the colour it names."
+    workspace: workspace/colour
+    graders:
+      - output_contains: "blue"
+  - id: report-count
+    prompt: "Read notes.txt and report how many apples the box holds."
+    workspace: workspace/count
+    graders:
+      - output_matches: "\\b42\\b"
+      - file_exists: "notes.txt"
+  - id: report-city
+    prompt: "Read notes.txt and report the city it names."
+    workspace: workspace/city
+    graders:
+      - output_contains: "Oslo"
+      - file_contains: {path: "notes.txt", text: "Oslo"}
+  - id: report-planet
+    prompt: "Read notes.txt and report the planet it names."
+    workspace: workspace/planet
+    graders:
+      - output_matches: "Mars"
+      - file_matches: {path: "notes.txt", pattern: "planet named .* is Mars"}
+      - command_exits_zero: ["test", "-f", "notes.txt"]

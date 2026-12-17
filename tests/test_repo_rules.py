@@ -120,6 +120,7 @@ CORE: list[str] = [
     "quality_rules.py",
     "quality.py",
     "routing.py",
+    "tasks.py",
 ]
 # Modules that are not core: the package root, backends, edge adapters and front ends.
 EDGES = {

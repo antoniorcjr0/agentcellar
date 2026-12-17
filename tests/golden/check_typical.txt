@@ -110,4 +110,4 @@ Summary
   findings by severity: warn 9, info 5
   agents by level: L1 3, L0 5, L0 not reached 2
 This checks structure, not whether the agent works well; that needs running it, which a later release will do.
-L3 and above are not measured by this version
+L4 and above are not measured by this version

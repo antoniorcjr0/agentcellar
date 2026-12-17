@@ -1,9 +1,10 @@
-"""The opt-in live runner of `eval routing` (ADR 0021 D4 to D6).
+"""The opt-in live runners of `eval routing` and `eval run` (ADR 0021 D4 to D6, ADR 0022).
 
-It starts the owner's own `claude` or `codex`, one process per prompt, in a temporary folder, and
-reads which agent was chosen. It is the only module that starts those tools; the CLI calls it only
-after `AGENTCELLAR_RUN_LIVE=1` and a confirmation (invariant I30). Programs start from an argument
-list, never through a shell, with stdin closed.
+It starts the owner's own `claude` or `codex`, one process per prompt or trial, in a temporary
+folder, and reads which agent was chosen or what the agent answered. It is the only module that
+starts those tools and the grader commands; the CLI calls it only after `AGENTCELLAR_RUN_LIVE=1`
+and a confirmation (invariants I30 and I31). Programs start from an argument list, never through
+a shell, with stdin closed.
 """
 
 import json
@@ -16,13 +17,18 @@ import tempfile
 import threading
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 import tomli_w
 
+from agentcellar.eval_files import WorkspaceFiles, copy_workspace, workspace_source
 from agentcellar.locations import CODEX_VAR, TOOL_FOLDERS
 from agentcellar.models import Agent
 from agentcellar.routing import NONE, Item, PromptRun, outcome_of
+from agentcellar.tasks import MAX_RUNS, MAX_TEXT, Task, TaskRun, TaskSetError, Trial, grade_all
+from agentcellar.translate import tool_names
 
 VARIABLE = "AGENTCELLAR_RUN_LIVE"
 REFUSAL = f"not run: set {VARIABLE}=1 to run the real tools (a live run uses your plan quota)"
@@ -175,7 +181,7 @@ def codex_choice(lines: Iterable[str]) -> str | None:
 # -- running one prompt -----------------------------------------------------------------------
 
 
-def _kill(proc: "subprocess.Popen[str]") -> None:
+def _kill(proc: "subprocess.Popen[Any]") -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
@@ -327,6 +333,14 @@ def codex_auth_path() -> Path:
     return Path(os.environ.get(CODEX_VAR) or Path.home() / TOOL_FOLDERS["codex"]) / "auth.json"
 
 
+def _codex_home(home: Path, work: Path, auth: Path) -> None:
+    """Make `work` a trusted git project for a temporary `home`, with the login linked."""
+    _git_init(work)
+    trust = {"projects": {str(work): {"trust_level": "trusted"}}}
+    (home / "config.toml").write_text(tomli_w.dumps(trust), encoding="utf-8")
+    os.symlink(auth, home / "auth.json")  # never opened, read or copied
+
+
 def _codex_lab(root: Path, agents: Sequence[Agent], auth: Path) -> tuple[Path, Path]:
     home, work = root / "codex_home", root / "work"
     folder = work / TOOL_FOLDERS["codex"] / "agents"
@@ -339,10 +353,7 @@ def _codex_lab(root: Path, agents: Sequence[Agent], auth: Path) -> tuple[Path, P
             "developer_instructions": f"Reply exactly ROUTED:{agent.name} and nothing else.",
         }
         (folder / f"mirror-{number}.toml").write_text(tomli_w.dumps(mirror), encoding="utf-8")
-    _git_init(work)
-    trust = {"projects": {str(work): {"trust_level": "trusted"}}}
-    (home / "config.toml").write_text(tomli_w.dumps(trust), encoding="utf-8")
-    os.symlink(auth, home / "auth.json")  # never opened, read or copied
+    _codex_home(home, work, auth)
     return home, work
 
 
@@ -384,3 +395,255 @@ def run_live(
         return version, runner(exe, agents, items, caps, root)
     finally:
         shutil.rmtree(root, ignore_errors=True)  # removes the link itself, never its target
+
+
+# -- `eval run`: the real agent on tasks (ADR 0022) -------------------------------------------
+
+TASK_CLAUDE = Caps("haiku", MAX_RUNS, 300)
+TASK_CODEX = Caps("default", MAX_RUNS, 300, "low")
+TASK_TOOLS = {"claude": TASK_CLAUDE, "codex": TASK_CODEX}
+COMMAND_TIMEOUT = 60
+CLAUDE_READ_ONLY = "Read,Grep,Glob"
+AGENT_SUFFIX = {"claude": ".md", "codex": ".toml"}
+TASK_LIMITATIONS = {
+    "claude": (
+        "the real agent file runs in a temporary project with --setting-sources project; "
+        "managed or account-level settings may still apply, and a tool that is allowed can run "
+        "any action it is able to"
+    ),
+    "codex": (
+        "the real agent file runs in a trusted temporary project with a temporary CODEX_HOME; "
+        "no spawn event is read, so the answer is the last message of the session; a tool that "
+        "is allowed can run any action it is able to"
+    ),
+}
+
+
+@dataclass
+class Seen:
+    """What a run showed: the transcript kept so far (cut at 20 KB)."""
+
+    transcript: str = ""
+
+    def add(self, text: str) -> None:
+        room = MAX_TEXT - len(self.transcript)
+        if room > 0 and text:
+            self.transcript += text[:room] + "\n"
+
+
+def claude_final(seen: Seen, lines: Iterable[str]) -> str | None:
+    """The `result` of a `stream-json` run, None when it is an error or the stream has none."""
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "result":
+            result = event.get("result")
+            if event.get("is_error") or not isinstance(result, str):
+                return None
+            seen.add(f"result: {result}")
+            return result
+        message = event.get("message")
+        blocks = message.get("content") if isinstance(message, dict) else None
+        for block in blocks if isinstance(blocks, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if isinstance(block.get("text"), str):
+                seen.add(f"{event.get('type')}: {block['text']}")
+            elif block.get("type") == "tool_use":
+                seen.add(f"tool: {block.get('name')}")
+    return None
+
+
+def codex_final(seen: Seen, lines: Iterable[str]) -> str | None:
+    """The text of the last `agent_message`, None when there was none."""
+    last = None
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        item = event.get("item") if isinstance(event, dict) else None
+        if not isinstance(item, dict) or event.get("type") != "item.completed":
+            continue
+        if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+            last = item["text"]
+            seen.add(f"agent: {last}")
+        else:
+            seen.add(f"item: {item.get('type')}")
+    return last
+
+
+def tool_grant(tool: str, agent: Agent, allow_tools: bool) -> tuple[tuple[str, ...], str]:
+    """The arguments that limit the tools of the run, and the words for the plan."""
+    if tool == "codex":
+        if allow_tools:
+            return ("-s", "workspace-write"), "workspace-write sandbox (the file's tools)"
+        return ("-s", "read-only"), "read-only sandbox"
+    if not allow_tools:
+        return ("--allowedTools", CLAUDE_READ_ONLY), "read-only: Read, Grep, Glob"
+    declared = [t for t in tool_names(agent.native.get("tools", "")) if t]
+    if not declared:
+        raise LiveError(
+            "--allow-tools needs a `tools` list in the agent file; without one it would allow "
+            "every tool"
+        )
+    return ("--allowedTools", *declared), "the tools of the agent file: " + ", ".join(declared)
+
+
+def run_command(args: Sequence[str], cwd: Path) -> int | None:
+    """A grader command: an argument list, no shell, no stdin, a timeout. None when it did not
+    start or did not finish."""
+    try:
+        proc = subprocess.Popen(
+            list(args),
+            cwd=cwd,
+            env=dict(os.environ),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        return None
+    try:
+        return proc.wait(timeout=COMMAND_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None
+    finally:
+        _kill(proc)
+        proc.wait()
+
+
+def _task_command(
+    tool: str, exe: str, caps: Caps, model: str | None, grant: Sequence[str], prompt: str
+) -> list[str]:
+    if tool == "claude":
+        return [
+            exe,
+            "-p",
+            "--setting-sources",
+            "project",
+            "--model",
+            model or caps.model,
+            *grant,
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--no-session-persistence",
+            "--",
+            prompt,
+        ]
+    return [
+        exe,
+        "exec",
+        "--json",
+        "--skip-git-repo-check",
+        *grant,
+        "-c",
+        f"model_reasoning_effort={caps.effort}",
+        *(["-m", model] if model else []),
+        prompt,
+    ]
+
+
+def _ask(agent: Agent, task: Task) -> str:
+    return (
+        f"Use the {agent.name} subagent for the task below and answer with its result.\n\n"
+        f"Task: {task.prompt}"
+    )
+
+
+def _place_agent(tool: str, agent: Agent, data: bytes, work: Path) -> None:
+    name = Path(agent.source_path).name
+    if not name.endswith(AGENT_SUFFIX[tool]):
+        name += AGENT_SUFFIX[tool]
+    folder = work / TOOL_FOLDERS[agent.platform] / "agents"
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(folder / name, "xb") as handle:
+            handle.write(data)
+    except FileExistsError as exc:
+        raise LiveError(f"the workspace already has {folder.name}/{name}") from exc
+
+
+@dataclass(frozen=True)
+class TaskJob:
+    tool: str
+    exe: str
+    agent: Agent
+    data: bytes  # the bytes of the real agent file
+    base: Path  # the folder of tasks.yml
+    caps: Caps
+    model: str | None
+    grant: tuple[str, ...]
+    root: Path
+    auth: Path | None
+
+
+def _trial(job: TaskJob, task: Task, number: int) -> Trial:
+    work, home = job.root / f"work-{number}", job.root / f"home-{number}"
+    try:
+        copy_workspace(workspace_source(job.base, task.workspace), work)
+        _place_agent(job.tool, job.agent, job.data, work)
+        env = dict(os.environ)
+        if job.tool == "codex":
+            assert job.auth is not None
+            home.mkdir()
+            _codex_home(home, work, job.auth)
+            env[CODEX_VAR] = str(home)
+        seen = Seen()
+        read = claude_final if job.tool == "claude" else codex_final
+        command = _task_command(
+            job.tool, job.exe, job.caps, job.model, job.grant, _ask(job.agent, task)
+        )
+        final, why = run_one(command, work, env, job.caps.timeout, partial(read, seen))
+        if final is None:
+            return Trial(False, error=why, transcript=seen.transcript)
+        results = grade_all(
+            task.graders, final, WorkspaceFiles(work), lambda argv: run_command(argv, work)
+        )
+        return Trial(task.scored and all(r.passed for r in results), results, "", seen.transcript)
+    except (OSError, TaskSetError) as exc:
+        raise LiveError(f"task {task.id}: {exc}") from exc
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(home, ignore_errors=True)  # removes the link itself, never its target
+
+
+def run_tasks(
+    tool: str,
+    exe: str,
+    agent: Agent,
+    data: bytes,
+    tasks: Sequence[Task],
+    base: Path,
+    trials: int,
+    caps: Caps,
+    model: str | None,
+    allow_tools: bool,
+) -> tuple[str, list[TaskRun]]:
+    """The version of the tool and every task with its trials. The temporary folders are always
+    removed."""
+    grant, _ = tool_grant(tool, agent, allow_tools)
+    auth = codex_auth_path() if tool == "codex" else None
+    if auth is not None and not os.path.exists(auth):  # a stat only
+        raise LiveError("no Codex login found; sign in with codex first")
+    version = version_of(exe)
+    root = Path(tempfile.mkdtemp(prefix="agentcellar-eval-")).resolve()
+    try:
+        job = TaskJob(tool, exe, agent, data, base, caps, model, grant, root, auth)
+        done = []
+        number = 0
+        for task in tasks:
+            outcomes = []
+            for _ in range(trials):
+                number += 1
+                outcomes.append(_trial(job, task, number))
+            done.append(TaskRun(task, tuple(outcomes)))
+        return version, done
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
