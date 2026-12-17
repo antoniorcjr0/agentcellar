@@ -125,7 +125,10 @@ def test_the_fake_codex_is_what_ran(lab, monkeypatch):
     monkeypatch.setenv("AGENTCELLAR_RUN_CODEX", "1")
     load_script().main()
     calls = lab["log"].read_text(encoding="utf-8").splitlines()
-    assert len([c for c in calls if c.startswith("exec -s read-only")]) == 9
+    runs = [c for c in calls if c.startswith("exec ")]
+    assert len(runs) == 9
+    assert all(c.startswith("exec --skip-git-repo-check -s read-only ") for c in runs)
+    assert not any("--trust" in c or "trust_level" in c for c in runs)  # trust: config.toml only
     assert calls[-1] == "--version"
 
 

@@ -122,7 +122,15 @@ def run_case(case: Case, codex_home: Path, work: Path) -> Outcome:
     env = {**os.environ, "CODEX_HOME": str(codex_home)}
     try:
         done = subprocess.run(
-            ["codex", "exec", "-s", "read-only", PROMPT.format(name=case.agent)],
+            [
+                "codex",
+                "exec",
+                # Skips only the git check of the temp folders; trust still comes from config.toml.
+                "--skip-git-repo-check",
+                "-s",
+                "read-only",
+                PROMPT.format(name=case.agent),
+            ],
             cwd=work / case.folder,
             env=env,
             stdin=subprocess.DEVNULL,
