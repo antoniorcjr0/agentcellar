@@ -291,3 +291,12 @@ def test_fixture_set_loads_and_is_rateable():
     assert all(next(i.expect for i in items if i.prompt == p) == e for p, e in both.items())
     for name in agents:  # every agent leaves at least five negatives
         assert len(items) - positives[name] >= 5
+
+
+def test_fixture_gives_eight_agents_for_each_platform(env):
+    for folder in ("agents", "codex-agents"):
+        assert env.run("sources", "add", str(FIXTURE / folder))[0] == 0
+    code, out, _ = env.run("list", "--json")
+    assert code == 0
+    platforms = [a["platform"] for a in json.loads(out)["agents"]]
+    assert (platforms.count("claude"), platforms.count("codex")) == (8, 8)

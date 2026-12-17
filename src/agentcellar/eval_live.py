@@ -43,6 +43,10 @@ CODEX_FRAME = (
     "If a subagent fits the request by its description, ask that subagent and answer with its "
     "reply only. If none fits, answer exactly: ROUTED:none. Request: {prompt}"
 )
+FRAMING = {
+    "claude": f"Router instruction (system prompt, part of the measure): {CLAUDE_ROUTER}",
+    "codex": f"Frame sent with every prompt (part of the measure): {CODEX_FRAME}",
+}
 LIMITATIONS = {
     "claude": (
         "the built-in subagents stay available and a delegation to one counts as `other`; the "
@@ -111,6 +115,7 @@ def plan_text(
         "the real agent files are not run.",
         f"This uses your {tool} plan quota. Nothing in your real {tool} configuration is changed.",
         f"Limitation: {LIMITATIONS[tool]}.",
+        FRAMING[tool],
         f"Results are written under {home / 'evals'} when the run ends.",
         "Prompts chosen:",
     ]

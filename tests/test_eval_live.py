@@ -132,8 +132,15 @@ def test_live_without_confirmation_runs_nothing(live, tmp_path, monkeypatch):
         code, out, _ = live.run("eval", "routing", basic(tmp_path), "--live", "claude")
         assert code == 1 and "nothing was run" in out
         assert "plan quota" in out and "Prompts chosen" in out and "Limitation" in out
+        assert eval_live.CLAUDE_ROUTER in out
     assert not live.log.exists()
     assert not (live.cellar / "evals").exists()
+
+
+def test_live_plan_prints_the_codex_frame(live, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "stdin", io.StringIO("n\n"))
+    code, out, _ = live.run("eval", "routing", basic(tmp_path), "--live", "codex")
+    assert code == 1 and eval_live.CODEX_FRAME in out and not live.log.exists()
 
 
 def test_live_a_typed_y_runs_the_set(live, tmp_path, monkeypatch):
