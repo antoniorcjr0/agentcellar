@@ -288,6 +288,7 @@ def test_tasks_live_cleanup_on_failure(live, monkeypatch):
         code, _, err = go(live, tool, "--trials", "1")
         assert code == 1 and "disk full" in err
         assert list(live.scratch.iterdir()) == []
+        assert list((live.cache / "agentcellar").glob("*")) == []
         assert not stored(live, tool)
     assert live.auth.exists()
 

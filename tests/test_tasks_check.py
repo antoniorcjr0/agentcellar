@@ -214,14 +214,17 @@ def test_l3_with_l2_reached(world):
     assert "heuristic (L2 reached)" in world.run("check")[1]
 
 
-def test_l3_an_agent_that_is_not_l1_stays_there(world):
+def test_l3_an_agent_below_l1_needs_l1_and_never_shows_reached(world):
     world.file.write_text(
         "---\nname: fact-reporter\ndescription: Helps.\n---\nShort.\n", encoding="utf-8"
     )
     world.sha = hashlib.sha256(world.file.read_bytes()).hexdigest()
     put(world, FIVE_GOOD)
     mine = agent_of(world)
-    assert mine["l3"]["state"] == "reached" and mine["level"] == "L0"
+    assert (mine["l3"]["state"], mine["level"]) == ("needs L1", "L0")
+    out = world.run("check")[1]
+    assert "needs L1 first (the agent is below L1); the task bar is met" in out
+    assert "heuristic (no routing set)" not in out
 
 
 def test_l3_the_latest_result_of_a_tool_counts(world):
@@ -234,7 +237,7 @@ def test_l3_the_latest_result_of_a_tool_counts(world):
 def test_check_without_task_results_prints_no_l3_line(world):
     code, out, _ = world.run("check")
     assert code == 0 and "L3 " not in out.replace("L3 and", "")
-    assert "l3" not in agent_of(world)
+    assert agent_of(world)["l3"] is None
 
 
 def test_check_never_writes_when_task_results_exist(world):

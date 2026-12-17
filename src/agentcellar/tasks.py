@@ -498,6 +498,7 @@ def result_record(
     date: str,
     read_only: bool,
     limitation: str,
+    effort: str | None = None,
 ) -> dict[str, Any]:
     return {
         "schema": SCHEMA,
@@ -509,6 +510,7 @@ def result_record(
         "tool": tool,
         "tool_version": version,
         "model": model,
+        **({"reasoning_effort": effort} if effort else {}),
         "trials": trials,
         "tasks_sha256": tasks_sha256,
         "read_only": read_only,
@@ -611,7 +613,7 @@ class ToolL3:
 
 @dataclass(frozen=True)
 class L3:
-    state: str  # not measured, needs L2, or the best state of the tools
+    state: str  # not measured, needs L1, needs L2, or the best state of the tools
     tools: tuple[ToolL3, ...]
     basis: str  # how L2 stands: "L2 reached", "no routing set" or "L2 <state>"
 
@@ -620,8 +622,9 @@ class L3:
         return self.state == "reached"
 
 
+NEEDS_L1 = "needs L1"
 NEEDS_L2 = "needs L2"
-_PRIORITY = ("reached", NEEDS_L2, "not reached", TOO_SMALL, "stale")
+_PRIORITY = ("reached", NEEDS_L1, NEEDS_L2, "not reached", TOO_SMALL, "stale")
 
 
 def _tool_l3(r: StoredTasks, current_sha256: str) -> ToolL3:
@@ -638,14 +641,16 @@ def _tool_l3(r: StoredTasks, current_sha256: str) -> ToolL3:
     return ToolL3(r.tool, r.version, r.model, r.date, state, len(scored), k, rate)
 
 
-def l3_for(current_sha256: str, results: Sequence[StoredTasks], l2: L2) -> L3:
-    """L3 needs a fresh result that meets the bar, and L2 when a routing set was measured."""
+def l3_for(current_sha256: str, results: Sequence[StoredTasks], l2: L2, at_l1: bool = True) -> L3:
+    """L3 needs a fresh result that meets the bar, L1, and L2 when a routing result exists."""
     tools = tuple(_tool_l3(r, current_sha256) for r in latest_tasks_per_tool(results))
     basis = "L2 reached" if l2.reached else "no routing set" if not l2.tools else f"L2 {l2.state}"
     if not tools:
         return L3(NOT_MEASURED, (), basis)
     state = min((t.state for t in tools), key=_PRIORITY.index)
-    if state == "reached" and l2.tools and not l2.reached:
+    if state == "reached" and not at_l1:
+        state = NEEDS_L1
+    elif state == "reached" and l2.tools and not l2.reached:
         state = NEEDS_L2
     return L3(state, tools, basis)
 
@@ -657,7 +662,9 @@ def _l3_tool_text(t: ToolL3, l3: L3) -> str:
         body = f"{TOO_SMALL} (scored tasks {t.scored}, K {t.trials})"
     else:
         body = f"{t.state}, mean pass rate {rate_text(t.rate)} over {t.scored} tasks, K {t.trials}"
-        if t.state == "reached" and l3.state == NEEDS_L2:
+        if t.state == "reached" and l3.state == NEEDS_L1:
+            body = f"{NEEDS_L1} first (the agent is below L1); the task bar is met: {body}"
+        elif t.state == "reached" and l3.state == NEEDS_L2:
             body = f"{NEEDS_L2} first ({l3.basis}); the task bar is met: {body}"
         elif t.state == "reached":
             body += f", heuristic ({l3.basis})"

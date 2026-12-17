@@ -906,7 +906,6 @@ def run_eval_tasks(args: argparse.Namespace) -> int:
         print(f"error: {problem}", file=sys.stderr)
         return 2
     model = args.model or caps.model
-    model_text = model + (f", reasoning effort {caps.effort}" if caps.effort else "")
     print(
         tasks_plan_text(
             tool=args.tool,
@@ -914,7 +913,7 @@ def run_eval_tasks(args: argparse.Namespace) -> int:
             agent_path=agent.source_path,
             tasks=chosen,
             trials=args.trials,
-            model=model_text,
+            model=model,
             timeout=caps.timeout,
             effort=caps.effort,
             tools=tools,
@@ -950,7 +949,8 @@ def run_eval_tasks(args: argparse.Namespace) -> int:
         runs,
         tool=args.tool,
         version=version,
-        model=model_text,
+        model=model,
+        effort=caps.effort,
         trials=args.trials,
         name=agent.name,
         agent_sha256=agent.content_hash,
@@ -961,9 +961,7 @@ def run_eval_tasks(args: argparse.Namespace) -> int:
     )
     written = write_result(home, agent.platform, agent.name, date, record, "tasks")
     sys.stdout.write(
-        tasks_run_text(
-            runs, args.tool, version, model_text, args.trials, f"Result written: {written}"
-        )
+        tasks_run_text(runs, args.tool, version, model, args.trials, f"Result written: {written}")
     )
     return 0
 

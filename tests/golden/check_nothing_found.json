@@ -25,6 +25,7 @@
         "label": "heuristic",
         "tools": []
       },
+      "l3": null,
       "findings": []
     }
   ],

@@ -242,8 +242,9 @@ def build_report(
         if level == L1 and l2.reached:
             level = L2_LEVEL
         here = stored_tasks.get((agent.platform, agent.name), ())
-        l3 = l3_for(agent.content_hash, here, l2) if here else None
-        if l3 is not None and l3.reached and level in (L1, L2_LEVEL):
+        at_l1 = level in (L1, L2_LEVEL)
+        l3 = l3_for(agent.content_hash, here, l2, at_l1) if here else None
+        if l3 is not None and l3.reached:
             level = L3_LEVEL
         checked.append(
             AgentResult(
@@ -330,7 +331,7 @@ def check_data(report: Report) -> dict[str, Any]:
                 "level": a.level,
                 "see": a.see,
                 "l2": l2_data(a.l2) if a.l2 else None,
-                **({"l3": l3_data(a.l3)} if a.l3 else {}),
+                "l3": l3_data(a.l3) if a.l3 else None,
                 "findings": [_finding_data(f) for f in a.findings],
             }
             for a in report.agents
