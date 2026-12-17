@@ -79,6 +79,7 @@ class PlanInputs:
     manifest_path: str = ""
     manifest_exists: bool = False
     original: bytes = b""  # the agent file as it is; read only for a same-platform promote
+    project: Agent | None = None  # promote: the registered copy, when the cellar copy is promoted
 
 
 @dataclass(frozen=True)
@@ -179,8 +180,10 @@ def _conflict(path: str, source: str, same_platform: bool, why: str) -> str:
     )
 
 
-def _in_folder(agent: Agent, folder: str) -> bool:
-    return str(PurePath(agent.source_path).parent) == folder
+def _in_folder(agent: Agent, folder: str, platform: Platform) -> bool:
+    """Claude reads the subfolders of its user folder (ADR 0014); Codex is compared flat."""
+    path = PurePath(agent.source_path)
+    return PurePath(folder) in path.parents if platform == "claude" else str(path.parent) == folder
 
 
 def promote_notes(request: Request) -> list[str]:
@@ -206,8 +209,15 @@ def build_plan(inputs: PlanInputs) -> Plan:
     warnings = promote_notes(request) if promote else []
     warnings += translation.warnings
     problem = unsafe_name(request.name)
+    project = inputs.project
+    shown = project.source_path if project else agent.source_path
+    if project and project.content_hash != agent.content_hash:
+        blocked.append(
+            f"{project.source_path} differs from the cellar copy, which is what would be "
+            "promoted: run `agentcellar adopt` first, then promote again"
+        )
     # A user folder is only compared with what is in it: the project copy is the source.
-    pool = [a for a in inputs.target_agents if _in_folder(a, inputs.target_folder)]
+    pool = [a for a in inputs.target_agents if _in_folder(a, inputs.target_folder, request.to)]
     pool = pool if promote else list(inputs.target_agents)
     path = action = None
     unchanged = False
@@ -216,7 +226,7 @@ def build_plan(inputs: PlanInputs) -> Plan:
         probe = inputs.probe(path)
         state = target_state(probe)
         twin = any(a.content_hash == digest for a in pool)
-        if promote and (probe.sha256 == digest or twin):
+        if promote and probe.sha256 == digest:
             unchanged = True
         elif state in ("foreign", "edited") and promote:
             why = (
@@ -224,7 +234,9 @@ def build_plan(inputs: PlanInputs) -> Plan:
                 if state == "foreign"
                 else ("was created by AgentCellar and edited since")
             )
-            blocked.append(_conflict(path, agent.source_path, same_platform, why))
+            blocked.append(_conflict(path, shown, same_platform, why))
+        elif promote and twin and state in ("absent", "own"):
+            unchanged = True  # the same bytes under another file name
         elif state == "foreign":
             blocked.append(f"{path} exists and was not created by AgentCellar: it is not touched")
         elif state == "edited":
@@ -245,9 +257,7 @@ def build_plan(inputs: PlanInputs) -> Plan:
         if promote and a.source_path == path:  # already reported with the file itself
             continue
         if promote:
-            blocked.append(
-                _conflict(a.source_path, agent.source_path, same_platform, "holds the same name")
-            )
+            blocked.append(_conflict(a.source_path, shown, same_platform, "holds the same name"))
         else:
             blocked.append(
                 f"an agent named {printable(a.name)!r} already exists on {request.to}: "
@@ -357,8 +367,8 @@ def unpaired(
     agents = list(agents)
     names = {p: {normalize_name(a.name) for a in agents if a.platform == p} for p in PLATFORMS}
     # A copy with the extension of its own platform (promote) is not a pair on the other one.
-    own_suffix: dict[str, str] = {k: v for k, v in EXTENSIONS.items()}
-    pairs = [e for e in manifest if PurePath(e.path).suffix != own_suffix.get(e.source_platform)]
+    suffixes: dict[str, str] = {p: EXTENSIONS[p] for p in PLATFORMS}
+    pairs = [e for e in manifest if PurePath(e.path).suffix != suffixes.get(e.source_platform)]
     linked = {(e.source_platform, e.source_name) for e in pairs if exists(e.path)}
     created = {e.path for e in pairs}
     result: set[tuple[Platform, str]] = set()

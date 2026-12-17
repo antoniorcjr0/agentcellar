@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -110,8 +111,20 @@ def test_the_plan_lists_exactly_the_files(env, pro):
     _, out, _ = pro.run("promote", "team-lead", "--dry-run")
     files = out.split("files:\n")[1].splitlines()
     created = [line.split(maxsplit=1)[1] for line in files if line.startswith("  ")]
-    assert any(p.endswith("/team-lead.md") for p in created)
-    assert str(env.cellar / "manifest.json") in created
+    cellar = re.escape(str(env.cellar))
+    key = r"team-lead--[0-9a-f]{64}"
+    patterns = [
+        rf"{cellar}/history/agents/claude/{key}/v1\.json",
+        rf"{cellar}/history/agents/claude/{key}/v1\.md",
+        rf"{cellar}/agents/claude/{key}\.md",
+        re.escape(str(env.home / ".claude")),
+        re.escape(str(env.home / ".claude" / "agents")),
+        re.escape(str(env.home / ".claude" / "agents" / "team-lead.md")),
+        re.escape(str(env.cellar / "manifest.json")),
+    ]
+    assert len(created) == len(patterns)
+    for path, pattern in zip(created, patterns, strict=True):
+        assert re.fullmatch(pattern, path), path
     assert "the project copy stays where it is" in out
     assert "still wins over the user copy" in out
     assert "verified, Claude Code docs, 2026-12-17" in out
@@ -184,6 +197,54 @@ def test_same_content_under_another_file_name_is_nothing_to_do(env, pro):
     assert code == 0
     assert "nothing to do" in out
     assert not (env.home / ".claude" / "agents" / "team-lead.md").exists()
+
+
+def test_a_same_name_agent_in_a_claude_subfolder_is_a_conflict(env, pro):
+    project(env, "claude", "team-lead", CLAUDE)
+    other = make_folder(
+        env.home / ".claude" / "agents" / "team", {"lead.md": claude_text("team-lead", "Other.")}
+    )
+    before = outside_cellar(env)
+    code, out, _ = pro.run("promote", "team-lead", "--yes")
+    assert code == 1
+    assert f"{other / 'lead.md'} holds the same name" in out
+    assert outside_cellar(env) == before
+    assert not (env.home / ".claude" / "agents" / "team-lead.md").exists()
+
+
+def test_a_different_file_at_the_name_wins_over_an_identical_twin(env, pro):
+    project(env, "claude", "team-lead", CLAUDE)
+    agents = make_folder(
+        env.home / ".claude" / "agents",
+        {"renamed.md": CLAUDE, "team-lead.md": claude_text("team-lead", "Other.")},
+    )
+    before = outside_cellar(env)
+    code, out, _ = pro.run("promote", "team-lead", "--yes")
+    assert code == 1
+    assert "nothing to do" not in out
+    assert f"{agents / 'team-lead.md'} already exists with different content" in out
+    assert outside_cellar(env) == before
+
+
+def test_an_edited_project_file_is_not_promoted_from_the_old_cellar_copy(env, pro):
+    source = project(env, "claude", "team-lead", CLAUDE)
+    assert pro.run("promote", "team-lead", "--yes")[0] == 0
+    source.write_text(CLAUDE + "edited in the project\n", encoding="utf-8")
+    before = outside_cellar(env)
+    code, out, _ = pro.run("promote", "team-lead", "--yes")
+    assert code == 1
+    assert "nothing to do" not in out
+    assert f"{source} differs from the cellar copy" in out
+    assert "agentcellar adopt" in out
+    assert outside_cellar(env) == before
+
+
+def test_the_diff_hint_points_at_the_project_file(env, pro):
+    source = project(env, "claude", "team-lead", CLAUDE)
+    assert pro.run("adopt", "team-lead", "--platform", "claude")[0] == 0
+    other = make_folder(env.home / ".claude" / "agents", {"team-lead.md": "---\nname: x\n---\n"})
+    _, out, _ = pro.run("promote", "team-lead", "--dry-run")
+    assert f"diff -u {source} {other / 'team-lead.md'}" in out
 
 
 def test_promote_never_touches_a_foreign_file(env, pro):

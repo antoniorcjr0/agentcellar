@@ -219,13 +219,21 @@ def gather(home: Path, store: CellarFiles, request: Request) -> Gathered:
 
     adopt = [] if found else store.adopt_paths(request.platform, cellar_key(agent.name))
     original = _original(agent) if request.promote and request.platform == request.to else b""
+    project = _registered_copy(home, request, agent) if request.promote and found else None
     manifest_path = home / MANIFEST_NAME
     inputs = PlanInputs(
         request, agent, found is not None, read_aliases(home, request.to), str(folder),
         agents, warnings, missing, problem, probe,
-        adopt, str(manifest_path), manifest_path.exists(), original,
+        adopt, str(manifest_path), manifest_path.exists(), original, project,
     )  # fmt: skip
     return Gathered(inputs, version)
+
+
+def _registered_copy(home: Path, request: Request, cellar: Agent) -> Agent | None:
+    """The registered file of the promoted agent; one that differs from the cellar copy wins."""
+    matches = [a for a in load_agents(home, request.platform).agents if a.name == request.name]
+    matches.sort(key=lambda a: (a.content_hash == cellar.content_hash, a.source_path))
+    return matches[0] if matches else None
 
 
 def _original(agent: Agent) -> bytes:
