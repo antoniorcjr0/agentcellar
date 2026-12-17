@@ -125,11 +125,14 @@ agentcellar sources add /tmp/my-agents
 Both tools can keep agents in several places. `agentcellar where` lists every one for this machine and this directory: why it is considered (`user`, `project`, `ancestor` or `env override`), whether it exists, how many agents it holds, and whether it is a registered source. It reads only, and `--json` prints the same.
 
 - **Claude Code:** `~/.claude/agents` (or `$CLAUDE_CONFIG_DIR/agents`, which is inferred), and `.claude/agents` from the current directory up to the repository root. Folders are read with their subfolders. When the same name sits in more than one place, `list`, `status` and the web page mark the copy Claude Code would use and the others `shadowed by <path>`.
-- **Codex:** `~/.codex/agents` (or `$CODEX_HOME/agents`) and `.codex/agents` in the current directory. Codex folders above the current directory are listed as `(inferred)`, subfolders are not read, and no winner is claimed: the Codex documentation does not say.
+- **Codex:** `~/.codex/agents` (or `$CODEX_HOME/agents`) and `.codex/agents` from the current directory up to the repository root. Folders are read with their subfolders, the project copy wins over the personal one, and the agent's identity is its `name`. These rules were checked against the real Codex 0.171.0 on 2026-12-17 and are shown as `verified (Codex 0.171.0, 2026-12-17)`.
+- **Codex trust:** Codex ignores a project's `.codex/agents` until the project is trusted, and says nothing about it in the agent list. `where`, `list`, `replicate` and `init` read `projects.<path>.trust_level` in `$CODEX_HOME/config.toml` (nothing else from it, read only) and warn when the project is `not trusted` or `unknown`. To trust it, run `codex` in the project and accept the prompt, or run `codex exec --trust`. AgentCellar never changes the Codex configuration.
+- **Codex hides a file without `developer_instructions`** with no message; `list`, `where` and the web page report it as skipped.
+- **Still unknown (shown as `inferred`):** a repository root without `.git`; subfolders of the personal folder; the order among nested project folders; trust set on a parent folder (shown as `not trusted`); Windows and macOS; Codex 0.178.0; which of two same-name files in one tree loads; whether a missing `name` or `description` hides a file.
 - **Not read:** managed settings, the `--agents` flag and plugin agents.
 - **Two homes:** `where` warns when `CODEX_HOME` or `CLAUDE_CONFIG_DIR` is set and the default folder also exists.
 
-See [ADR 0014](docs/decisions/0014-where-the-tools-look-for-agents.md) (Proposed) and [the reference](docs/reference.md).
+See [ADR 0014](docs/decisions/0014-where-the-tools-look-for-agents.md), [ADR 0015](docs/decisions/0015-codex-rules-verified-and-trust.md) (both Proposed) and [the reference](docs/reference.md).
 
 ## Use it from Claude Code or Codex
 
@@ -157,8 +160,9 @@ codex mcp add agentcellar -- agentcellar serve
 | Adopting every one of those files is byte-for-byte lossless | Same corpus test |
 | Tests, lint and type checks pass on Linux, Python 3.11 and 3.14 | GitHub Actions |
 | `find` and `list` over 500 agents answer in well under a second | Opt-in performance test |
+| A generated Codex file loads and runs; the Codex rules in the section above | One run of the real Codex 0.171.0 on Linux, 2026-12-17, one run per case. Repeat it with the opt-in `scripts/verify_codex.py` |
 
-Not verified yet: Windows and macOS, a generated Codex agent running in a real Codex, and the MCP server with a real Codex session. Translation rules marked `inferred` in the code are reported but never generated.
+Not verified yet: Windows and macOS, Codex versions other than 0.171.0, and the MCP server with a real Codex session. Translation rules marked `inferred` in the code are reported but never generated.
 
 ## Status and roadmap
 

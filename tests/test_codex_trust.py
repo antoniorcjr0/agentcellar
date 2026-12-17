@@ -4,7 +4,6 @@ import builtins
 import html
 import io
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -47,9 +46,6 @@ def project(env, monkeypatch, state: str) -> Path:
 def check_golden(env, name: str, text: str) -> None:
     shown = text.replace(str(env.root), "<root>")
     path = GOLDEN / name
-    if os.environ.get("REGENERATE_GOLDEN"):  # a maintainer's switch, never set in CI
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(shown, encoding="utf-8")
     assert shown == path.read_text(encoding="utf-8")
 
 
