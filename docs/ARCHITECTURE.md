@@ -25,7 +25,7 @@ Each row is a rule that must keep holding. **Enforced by** names the test that f
 
 | # | Invariant | Why | Enforced by |
 |---|---|---|---|
-| I1 | Everything in the repo is English | Open source, many contributors and sessions | `test_repository_text_is_english` |
+| I1 | Everything in the repo is English, except prompts in `tests/fixtures/routing/` (ADR 0021 D11) | Open source, many contributors and sessions | `test_repository_text_is_english` |
 | I2 | No personal data, home paths or e-mails in the repo | Public repository | `test_no_personal_data_in_repository` |
 | I3 | No product documents (PRD, roadmap, status, plans, epics or stories) in the repo | They are kept outside the public repository | `test_no_product_documents_in_repository` |
 | I4 | Core does not import backends, `sqlite3`, `mcp` or the CLI | A backend must be replaceable without rewriting the core | `test_core_does_not_depend_on_backends_or_front_ends` |
