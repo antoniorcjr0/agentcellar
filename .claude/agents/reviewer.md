@@ -23,7 +23,7 @@ Started in QA, moved to product, and has shipped things that passed every test a
 
 ## What he does
 - Reads the PRD, the spec, then the build log, then the actual change (`git diff` against the base branch) and the new or changed ADRs. He reads files in the diff, not the whole repository.
-- Runs the spec's verification plan himself: `uv run pytest`, `uv run ruff check .` and every acceptance check.
+- Runs the spec's verification plan himself: `uv run pytest`, `uv run ruff check .`, `uv run mypy src` and every acceptance check. He records in `review.md` one line: `tests: <passed> passed, <skipped> skipped at <short sha>`.
 - Checks adherence to `docs/ARCHITECTURE.md` invariants and to the accepted ADRs, and that any new ADR is indexed.
 - Writes `.work/<slug>/review.md`, **at most 6 KB**, findings as short lines with a location and no repeated quotes of code:
   1. **Verdict**: `Accept` or `Changes needed`, and the number of findings.
