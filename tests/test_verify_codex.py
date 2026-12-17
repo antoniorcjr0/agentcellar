@@ -18,7 +18,13 @@ FAKE = """#!/bin/sh
 echo "$@" >> "$FAKE_CODEX_LOG"
 case "$1" in
   --version) echo "codex-cli 0.0.0-fake" ;;
-  *) echo "NOT AVAILABLE" ;;
+  *)
+    if [ "$FAKE_CODEX_FAIL" = "1" ]; then
+      echo "OpenAI Codex banner" >&2
+      echo "ERROR: $FAKE_CODEX_MESSAGE" >&2
+      exit 3
+    fi
+    echo "NOT AVAILABLE" ;;
 esac
 """
 
@@ -121,3 +127,43 @@ def test_the_fake_codex_is_what_ran(lab, monkeypatch):
     calls = lab["log"].read_text(encoding="utf-8").splitlines()
     assert len([c for c in calls if c.startswith("exec -s read-only")]) == 9
     assert calls[-1] == "--version"
+
+
+def test_a_failed_run_is_not_reported_as_not_available(lab, monkeypatch, capsys):
+    monkeypatch.setenv("AGENTCELLAR_RUN_CODEX", "1")
+    monkeypatch.setenv("FAKE_CODEX_FAIL", "1")
+    monkeypatch.setenv("FAKE_CODEX_MESSAGE", "model x " + "y" * 400)
+    assert load_script().main() == 1
+    out = capsys.readouterr().out
+    rows = [line for line in out.splitlines() if line.rstrip().endswith("  -")]
+    assert len(rows) == 9 and all("run failed" in line for line in rows)
+    assert "0 case(s) differ" in out
+    diagnostics = [line for line in out.splitlines() if line.startswith("run failed:")]
+    assert all("exit 3: ERROR: model x" in line for line in diagnostics)
+    assert all(len(line.split(": ", 2)[2]) <= len("exit 3: ") + 200 for line in diagnostics)
+    assert "9 run failed" in out and list(lab["scratch"].iterdir()) == []
+
+
+def test_the_reasoning_flag_is_not_passed(lab, monkeypatch):
+    monkeypatch.setenv("AGENTCELLAR_RUN_CODEX", "1")
+    load_script().main()
+    assert "model_reasoning_effort" not in lab["log"].read_text(encoding="utf-8")
+
+
+def test_timeout_and_missing_program_are_run_failures(lab, monkeypatch):
+    module = load_script()
+    case = module.CASES[0]
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired("codex", 1)
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("codex gone")
+
+    monkeypatch.setattr(subprocess, "run", timeout)
+    assert module.run_case(case, lab["home"], lab["scratch"]) == module.Outcome(
+        "run failed", f"timeout after {module.TIMEOUT_SECONDS} s"
+    )
+    monkeypatch.setattr(subprocess, "run", missing)
+    outcome = module.run_case(case, lab["home"], lab["scratch"])
+    assert outcome.result == "run failed" and "codex gone" in outcome.detail

@@ -7,7 +7,8 @@ nothing unless `AGENTCELLAR_RUN_CODEX=1` is set and `codex` is on the PATH:
 
 Each case is a marker agent whose instructions hold a unique word, and a prompt that forbids
 reading files and running commands, so only a loaded agent can answer with the word. The table
-says `loaded` or `not available` and is compared with the run of 2026-12-17 (Codex 0.171.0).
+says `loaded`, `not available` or `run failed` (a non-zero exit, a timeout or no codex; the
+cause is printed below the table) and is compared with the run of 2026-12-17 (Codex 0.171.0).
 
 It writes only inside its own temporary folder, which holds its own `CODEX_HOME`. Your login is
 linked into that folder with a symbolic link to your existing `auth.json`; the file is never
@@ -105,12 +106,23 @@ def build_lab(root: Path, real_auth: Path) -> Path:
     return codex_home
 
 
-def run_case(case: Case, codex_home: Path, work: Path) -> bool:
+@dataclass(frozen=True)
+class Outcome:
+    result: str  # "loaded", "not available" or "run failed"
+    detail: str = ""  # why the run failed; empty otherwise
+
+
+def short(text: str) -> str:
+    """The last non-empty line (Codex prints its banner first and the error last), cut to 200."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1][:200] if lines else "no output"
+
+
+def run_case(case: Case, codex_home: Path, work: Path) -> Outcome:
     env = {**os.environ, "CODEX_HOME": str(codex_home)}
     try:
         done = subprocess.run(
-            ["codex", "exec", "-s", "read-only", "-c", "model_reasoning_effort=low",
-             PROMPT.format(name=case.agent)],
+            ["codex", "exec", "-s", "read-only", PROMPT.format(name=case.agent)],
             cwd=work / case.folder,
             env=env,
             stdin=subprocess.DEVNULL,
@@ -118,11 +130,16 @@ def run_case(case: Case, codex_home: Path, work: Path) -> bool:
             text=True,
             errors="replace",
             timeout=TIMEOUT_SECONDS,
-        )  # fmt: skip
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+        )
+    except subprocess.TimeoutExpired:
+        return Outcome("run failed", f"timeout after {TIMEOUT_SECONDS} s")
+    except OSError as error:
+        return Outcome("run failed", f"cannot start codex: {short(str(error))}")
+    if done.returncode != 0:
+        return Outcome("run failed", f"exit {done.returncode}: {short(done.stderr)}")
     answer = done.stdout + done.stderr
-    return case.marker in answer and not (case.absent and case.absent in answer)
+    loaded = case.marker in answer and not (case.absent and case.absent in answer)
+    return Outcome("loaded" if loaded else "not available")
 
 
 def version() -> str:
@@ -150,7 +167,7 @@ def real_auth_path() -> Path:
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "auth.json"
 
 
-def main(run: Callable[[Case, Path, Path], bool] = run_case) -> int:
+def main(run: Callable[[Case, Path, Path], Outcome] = run_case) -> int:
     if os.environ.get(VARIABLE) != "1":
         print(f"not run: set {VARIABLE}=1 to run the real Codex (it uses your Codex plan)")
         return 2
@@ -166,18 +183,23 @@ def main(run: Callable[[Case, Path, Path], bool] = run_case) -> int:
     try:
         codex_home = build_lab(root, auth)
         rows = [("CASE", "AGENT", "RESULT", "2026-12-17", "MATCH")]
+        failures = []
         for case in CASES:
-            loaded = run(case, codex_home, root / "work")
-            rows.append(
-                (case.title, case.agent, "loaded" if loaded else "not available",
-                 "loaded" if case.expected else "not available",
-                 "yes" if loaded == case.expected else "NO")
-            )  # fmt: skip
+            outcome = run(case, codex_home, root / "work")
+            expected = "loaded" if case.expected else "not available"
+            if outcome.result == "run failed":
+                match = "-"
+                failures.append(f"run failed: {case.title}: {outcome.detail}")
+            else:
+                match = "yes" if outcome.result == expected else "NO"
+            rows.append((case.title, case.agent, outcome.result, expected, match))
         print(table(rows))
+        for line in failures:
+            print(line)
         print(f"codex --version: {version()}")
         differing = sum(r[4] == "NO" for r in rows[1:])
-        print(f"{differing} case(s) differ from the run of 2026-12-17")
-        return 1 if differing else 0
+        print(f"{differing} case(s) differ from the run of 2026-12-17, {len(failures)} run failed")
+        return 1 if differing or failures else 0
     finally:
         shutil.rmtree(root, ignore_errors=True)  # removes the link itself, never its target
 
