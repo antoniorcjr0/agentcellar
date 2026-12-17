@@ -8,6 +8,9 @@ Platform = Literal["claude", "codex"]
 PLATFORMS: tuple[Platform, ...] = ("claude", "codex")
 # (platform, name) of every agent in the cellar, mapped to "a source copy differs".
 CellarState = Mapping[tuple[str, str], bool]
+# The status text of a Codex rule that a run of the real Codex confirmed (ADR 0015 D1). It lives
+# here, below `listing.py` and `locations.py`, so both can use it; `locations` re-exports it.
+VERIFIED = "verified (Codex 0.171.0, 2026-12-17)"
 
 
 class AgentParseError(Exception):

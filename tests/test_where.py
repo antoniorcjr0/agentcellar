@@ -100,7 +100,7 @@ def test_where_marks_a_codex_ancestor_as_inferred(env, monkeypatch):
     make_folder(env.root / "repo" / ".codex" / "agents", {"c.toml": codex_text("c")})
     monkeypatch.chdir(make_folder(env.root / "repo" / "sub", {}))
     _, out, _ = env.run("where")
-    assert "repo/.codex/agents (ancestor) (inferred): 1 agent, not registered" in out
+    assert "repo/.codex/agents (ancestor): 1 agent, not registered, trust: not trusted" in out
 
 
 def test_where_runs_no_program(env, monkeypatch):

@@ -13,6 +13,7 @@
       "is_dir": true,
       "count": 1,
       "registered": false,
+      "trust": null,
       "warnings": []
     },
     {
@@ -24,6 +25,7 @@
       "is_dir": false,
       "count": 0,
       "registered": false,
+      "trust": null,
       "warnings": []
     },
     {
@@ -35,17 +37,19 @@
       "is_dir": true,
       "count": 1,
       "registered": false,
+      "trust": null,
       "warnings": []
     },
     {
       "tool": "codex",
       "path": "<ROOT>/work/.codex/agents",
       "reason": "project",
-      "inferred": false,
+      "inferred": true,
       "exists": false,
       "is_dir": false,
       "count": 0,
       "registered": false,
+      "trust": "not trusted",
       "warnings": []
     }
   ],

@@ -273,7 +273,7 @@ def test_init_shows_a_codex_ancestor_as_inferred(world):
     folder = make_folder(world.env.root / "repo" / ".codex" / "agents", {"c.toml": codex_text("c")})
     world.monkeypatch.chdir(make_folder(world.env.root / "repo" / "pkg", {}))
     code, out, _ = world.run("--dry-run", "--skip-mcp")
-    assert code == 0 and f"folder {folder} (ancestor) (inferred): codex, 1 agent" in out
+    assert code == 0 and f"folder {folder} (ancestor): codex, 1 agent" in out
 
 
 def test_init_does_not_look_above_the_repository_root(world):

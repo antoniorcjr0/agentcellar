@@ -22,7 +22,6 @@ warnings:
   the instructions mention 'Read' (a Claude Code term) on line 1
   the instructions mention 'Grep' (a Claude Code term) on line 1
   the instructions mention 'CLAUDE.md' (a Claude Code term) on line 2
-  Codex acceptance of hyphens in name is not verified
 
 similar agents on codex (the score only orders candidates):
   RANK  SCORE   PLATFORM  PATH

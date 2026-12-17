@@ -81,7 +81,7 @@
     },
     {
       "path": "<root>/codex/no-instructions.toml",
-      "reason": "missing required key 'developer_instructions'"
+      "reason": "missing required key 'developer_instructions' (Codex 0.171.0 hides this file without any message)"
     },
     {
       "path": "<root>/codex/wrong-type.toml",

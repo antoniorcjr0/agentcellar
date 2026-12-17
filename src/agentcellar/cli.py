@@ -34,7 +34,15 @@ from agentcellar.init_plan import (
     render_summary,
 )
 from agentcellar.listing import Listing, build_listing, copy_marks, copy_notes, summary_counts
-from agentcellar.locations import NOT_READ_TEXT, claude_order, where_data, where_text
+from agentcellar.locations import (
+    NOT_READ_TEXT,
+    Locations,
+    claude_order,
+    codex_order,
+    trust_notice,
+    where_data,
+    where_text,
+)
 from agentcellar.locations_fs import read_locations
 from agentcellar.models import PLATFORMS, Platform, Skipped
 from agentcellar.replica_files import apply_plan, make_plan, read_manifest
@@ -271,9 +279,9 @@ def print_warnings(skipped: Sequence[Skipped]) -> None:
         print(f"warning: {printable(item.path)}: {printable(item.reason)}", file=sys.stderr)
 
 
-def claude_folders() -> tuple[str, ...]:
-    """The Claude folders of the model for the current directory, in Claude Code's order."""
-    return claude_order(read_locations(agentcellar_home(), Path.home(), Path.cwd()))
+def read_model() -> Locations:
+    """The folders of both tools for the current directory (ADR 0014, 0015)."""
+    return read_locations(agentcellar_home(), Path.home(), Path.cwd())
 
 
 def run_list(args: argparse.Namespace) -> int:
@@ -282,12 +290,14 @@ def run_list(args: argparse.Namespace) -> int:
         resolution = resolve(
             loaded.agents, read_cellar(store), args.platform, args.source is not None
         )
+    model = read_model()
     listing = build_listing(
         resolution.agents,
         [*loaded.skipped, *resolution.skipped],
         resolution.state,
-        claude_folders(),
+        claude_order(model),
         loaded.claude_sources,
+        *codex_order(model),
     )
     if args.as_json:
         sys.stdout.write(format_json(listing))
@@ -299,6 +309,8 @@ def run_list(args: argparse.Namespace) -> int:
         print("no sources registered")
     print(format_summary(listing))
     print(NOT_READ_TEXT)
+    if args.platform != "claude" and (notice := trust_notice(model)):
+        print(f"warning: {notice}")
     for item in listing.skipped:
         print(f"warning: {printable(item.path)}: {printable(item.reason)}")
     return 0
@@ -438,7 +450,10 @@ def run_status() -> int:
         except ReplicationError as exc:
             print(f"warning: {exc}", file=sys.stderr)
             manifest = []
-    notes = copy_notes(loaded.agents, claude_folders(), loaded.claude_sources)
+    model = read_model()
+    notes = copy_notes(
+        loaded.agents, claude_order(model), loaded.claude_sources, *codex_order(model)
+    )
     print_warnings(loaded.skipped)
     if not status.rows:
         print("no agents in the cellar")

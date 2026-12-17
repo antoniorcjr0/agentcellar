@@ -14,6 +14,8 @@ Status = Literal["verified", "inferred"]
 CLAUDE_PAGE = "https://code.claude.com/docs/en/sub-agents"
 CODEX_PAGE = "https://developers.openai.com/codex/subagents"
 CHECKED = "2026-12-15"
+LAB = "lab test, Codex 0.171.0, 2026-12-17"  # a run of the real Codex (ADR 0015 D12)
+LAB_CHECKED = "2026-12-17"
 COMMON_EFFORT = ("low", "medium", "high", "xhigh", "max")
 BODY = "(body)"
 CATCH_ALL = "*"
@@ -42,9 +44,10 @@ def _verified(
     how: str = "",
     when: str = "",
     blocks: bool = False,
+    checked: str = CHECKED,
 ) -> Row:
     return Row(
-        source_field, target_field, action, "verified", reason, how, page, CHECKED, when, blocks
+        source_field, target_field, action, "verified", reason, how, page, checked, when, blocks
     )
 
 
@@ -69,11 +72,12 @@ _STORED_FOR_CODEX = (
 
 CLAUDE_TO_CODEX: tuple[Row, ...] = (
     _verified(
-        CODEX_PAGE,
+        LAB,
         source_field="name",
         target_field="name",
         action="carried",
         reason="same meaning",
+        checked=LAB_CHECKED,
     ),
     _verified(
         CODEX_PAGE,
@@ -123,12 +127,13 @@ CLAUDE_TO_CODEX: tuple[Row, ...] = (
         reason="model ids differ between platforms; the agent inherits the session model",
     ),
     _verified(
-        CODEX_PAGE,
+        LAB,
         source_field="tools",
         target_field="developer_instructions",
         action="approximated",
         how="appended as an instruction block, enforced by instruction only, not by the platform",
         reason="Codex has no tool allowlist",
+        checked=LAB_CHECKED,
     ),
     _verified(
         CODEX_PAGE,

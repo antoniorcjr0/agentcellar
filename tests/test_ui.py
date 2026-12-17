@@ -1404,7 +1404,7 @@ def test_500_agents_list_status_and_preview_under_one_second(env, live):
 
 
 def places_rows(body: str) -> list[list[str]]:
-    return [r for r in cells(body) if len(r) == 7 and r[0] in ("claude", "codex")]
+    return [r for r in cells(body) if len(r) == 8 and r[0] in ("claude", "codex")]
 
 
 def test_setup_shows_the_places_of_a_typical_machine(env, monkeypatch):
@@ -1413,10 +1413,22 @@ def test_setup_shows_the_places_of_a_typical_machine(env, monkeypatch):
     monkeypatch.chdir(work)
     _, body = get("/setup", env.cellar)
     rows = places_rows(body)
-    assert ["claude", str(env.home / ".claude" / "agents"), "(user)", "yes", "1", "no", ""] in rows
-    assert [r[2] for r in rows if r[0] == "codex"] == ["(user)", "(project, current directory)"]
+    assert [
+        "claude",
+        str(env.home / ".claude" / "agents"),
+        "(user)",
+        "yes",
+        "1",
+        "no",
+        "",
+        "",
+    ] in rows
+    assert [r[2] for r in rows if r[0] == "codex"] == [
+        "(user)",
+        "(project, current directory) (inferred)",
+    ]
     assert str(work) in body and "not read: managed settings, --agents, plugins" in body
-    assert "which copy wins, is not documented" in body
+    assert "Inferred: a root without .git" in body
 
 
 def test_setup_shows_an_override_with_the_two_homes_warning(env, monkeypatch):
@@ -1430,11 +1442,11 @@ def test_setup_shows_an_override_with_the_two_homes_warning(env, monkeypatch):
     assert "two Codex homes" in body and "empty, ignored" in body
 
 
-def test_setup_marks_an_ancestor_as_inferred_and_an_empty_machine_is_plain(env, monkeypatch):
+def test_setup_shows_a_codex_ancestor_as_verified_walk_up(env, monkeypatch):
     make_folder(env.root / "repo" / ".git", {})
     monkeypatch.chdir(make_folder(env.root / "repo" / "pkg", {}))
     _, body = get("/setup", env.cellar)
-    assert any(r[2] == "(ancestor) (inferred)" and r[3] == "not found" for r in places_rows(body))
+    assert any(r[2] == "(ancestor)" and r[3] == "not found" for r in places_rows(body))
 
 
 def shadow_world(env, monkeypatch):
@@ -1475,10 +1487,10 @@ def test_the_pages_with_shadowed_copies_write_nothing(env, monkeypatch):
     assert snapshot(env.root) == before
 
 
-def test_a_codex_duplicate_claims_no_winner_on_the_page(env, monkeypatch):
+def test_a_codex_duplicate_outside_the_model_claims_no_winner_on_the_page(env, monkeypatch):
     one = make_folder(env.root / "c1", {"x.toml": codex_text("twin")})
     two = make_folder(env.root / "c2", {"x.toml": codex_text("twin")})
     assert env.run("sources", "add", str(one))[0] == 0
     assert env.run("sources", "add", str(two))[0] == 0
     _, body = get("/", env.cellar)
-    assert "precedence is not documented (inferred)" in body and "shadowed" not in body
+    assert "duplicate name (which one loads: inferred)" in body and "shadowed" not in body

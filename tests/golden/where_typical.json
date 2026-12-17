@@ -13,6 +13,7 @@
       "is_dir": true,
       "count": 2,
       "registered": false,
+      "trust": null,
       "warnings": []
     },
     {
@@ -24,6 +25,7 @@
       "is_dir": true,
       "count": 1,
       "registered": true,
+      "trust": null,
       "warnings": []
     },
     {
@@ -35,6 +37,7 @@
       "is_dir": true,
       "count": 1,
       "registered": false,
+      "trust": null,
       "warnings": []
     },
     {
@@ -46,6 +49,7 @@
       "is_dir": true,
       "count": 1,
       "registered": false,
+      "trust": null,
       "warnings": []
     },
     {
@@ -57,17 +61,19 @@
       "is_dir": false,
       "count": 0,
       "registered": false,
+      "trust": "not trusted",
       "warnings": []
     },
     {
       "tool": "codex",
       "path": "<ROOT>/work/.codex/agents",
       "reason": "ancestor",
-      "inferred": true,
+      "inferred": false,
       "exists": false,
       "is_dir": false,
       "count": 0,
       "registered": false,
+      "trust": "not trusted",
       "warnings": []
     }
   ],

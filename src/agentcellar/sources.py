@@ -141,9 +141,9 @@ def _inside(target: Path, root: Path) -> bool:
     return target == root or root in target.parents
 
 
-def _claude_files(root: Path, skipped: list[Skipped]) -> list[Path]:
-    """The `.md` files below `root`, recursively. A link is followed only when its target stays
-    inside `root`; loops, outside links and a tree deeper than MAX_DEPTH become skip records."""
+def _agent_files(root: Path, suffix: str, skipped: list[Skipped]) -> list[Path]:
+    """The files with `suffix` below `root`, recursively. A link is followed only when its target
+    stays inside `root`; loops, outside links and a tree deeper than MAX_DEPTH are skip records."""
     real_root = root.resolve()
     seen = {real_root}
     files: list[Path] = []
@@ -171,7 +171,7 @@ def _claude_files(root: Path, skipped: list[Skipped]) -> list[Path]:
                 else:
                     seen.add(target)
                     pending.append((entry, depth + 1))
-            elif entry.suffix == ".md" and entry.is_file():
+            elif entry.suffix == suffix and entry.is_file():
                 files.append(entry)
     return sorted(files, key=lambda p: p.relative_to(root).as_posix())
 
@@ -179,8 +179,8 @@ def _claude_files(root: Path, skipped: list[Skipped]) -> list[Path]:
 def scan_source(source: Source) -> tuple[list[Agent], list[Skipped]]:
     """Read the agent files of one source. Bad files become skip records.
 
-    A Claude folder is read recursively, like Claude Code does. A Codex folder is read at its top
-    level only: the Codex documentation does not say, so that rule is inferred (ADR 0014).
+    Both kinds of folder are read recursively. For Codex that is verified for a project folder
+    and inferred for subfolders of the personal folder (ADR 0015).
     """
     suffix, reader = READERS[source.platform]
     directory = Path(source.path)
@@ -189,10 +189,7 @@ def scan_source(source: Source) -> tuple[list[Agent], list[Skipped]]:
     agents: list[Agent] = []
     skipped: list[Skipped] = []
     try:
-        if source.platform == "claude":
-            files = _claude_files(directory, skipped)
-        else:
-            files = sorted(p for p in directory.iterdir() if p.suffix == suffix and p.is_file())
+        files = _agent_files(directory, suffix, skipped)
     except OSError as exc:
         return [], [Skipped(source.path, f"cannot read the folder: {exc.strerror or exc}")]
     for file in files:

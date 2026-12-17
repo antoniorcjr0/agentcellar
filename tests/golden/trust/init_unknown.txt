@@ -1,0 +1,8 @@
+Found
+  folder <root>/repo/.codex/agents (project, current directory): codex, 1 agent, 0 skipped
+  warning: Trust could not be read. Codex ignores the agents in this folder until the project is trusted. To trust it, run codex in the project and accept the prompt, or run codex exec --trust. AgentCellar does not change the Codex configuration.
+  tools: skipped (--skip-mcp)
+
+Steps
+  1. register <root>/repo/.codex/agents as a codex source (1 agent, 0 skipped)
+dry run: nothing changed

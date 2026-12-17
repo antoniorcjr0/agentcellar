@@ -8,7 +8,7 @@ import yaml
 
 from agentcellar.claude_reader import read_claude_agent
 from agentcellar.codex_reader import read_codex_agent
-from agentcellar.mapping import CLAUDE_TO_CODEX, CODEX_TO_CLAUDE, COMMON_EFFORT
+from agentcellar.mapping import CLAUDE_TO_CODEX, CODEX_TO_CLAUDE, COMMON_EFFORT, LAB
 from agentcellar.translate import (
     BLOCK_END,
     BLOCK_START,
@@ -185,9 +185,43 @@ def test_every_mapping_row_has_a_case():
 def test_verified_rows_cite_source_and_date():
     for row in (*CLAUDE_TO_CODEX, *CODEX_TO_CLAUDE):
         if row.status == "verified":
-            assert row.source and row.source.startswith("https://")
+            assert row.source and (row.source.startswith("https://") or row.source == LAB)
             assert row.checked and len(row.checked) == 10
         assert row.action in ("carried", "approximated", "stored only", "dropped")
+
+
+def lab_row(source_field: str, target_field: str):
+    (row,) = [
+        r
+        for r in CLAUDE_TO_CODEX
+        if (r.source_field, r.target_field) == (source_field, target_field)
+    ]
+    return row
+
+
+def test_the_name_row_cites_the_lab_test_for_hyphens():
+    row = lab_row("name", "name")
+    assert (row.status, row.source, row.checked) == (
+        "verified",
+        "lab test, Codex 0.171.0, 2026-12-17",
+        "2026-12-17",
+    )
+    assert row.source == LAB
+
+
+def test_the_tools_row_cites_the_lab_test_for_the_multi_line_block():
+    row = lab_row("tools", "developer_instructions")
+    assert (row.status, row.source, row.checked) == (
+        "verified",
+        "lab test, Codex 0.171.0, 2026-12-17",
+        "2026-12-17",
+    )
+
+
+def test_only_the_two_tested_rows_cite_the_lab_test():
+    lab = [(r.source_field, r.target_field) for r in CLAUDE_TO_CODEX if r.source == LAB]
+    assert lab == [("name", "name"), ("tools", "developer_instructions")]
+    assert not [r for r in CODEX_TO_CLAUDE if r.source == LAB]
 
 
 def test_inferred_rows_generate_nothing():

@@ -8,7 +8,7 @@ import shlex
 from dataclasses import dataclass
 from typing import Literal
 
-from agentcellar.locations import label
+from agentcellar.locations import Trust, label, trust_warning
 from agentcellar.models import Platform
 from agentcellar.replicate import printable
 
@@ -54,6 +54,7 @@ class Findings:
     can_register: bool = True  # false when the running program is not the one on the PATH
     sources_skipped: bool = False
     mcp_skipped: bool = False
+    codex_trust: Trust | None = None  # of the Codex project folders found, shared by all (0015)
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,8 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
         ]
         if not (findings.folders or findings.registered or findings.not_offered):
             lines.append("  no agent folders")
+        if notice := trust_warning(findings.codex_trust):
+            lines.append(f"  warning: {printable(notice)}")
     if findings.mcp_skipped:
         lines.append("  tools: skipped (--skip-mcp)")
     else:

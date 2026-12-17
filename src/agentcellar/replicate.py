@@ -178,8 +178,6 @@ def build_plan(inputs: PlanInputs) -> Plan:
             blocked.append(f"{path} exists and is not a regular file: it is not touched")
         else:
             action = "create" if state == "absent" else "update"
-        if request.platform == "claude" and "-" in request.name:
-            warnings.append("Codex acceptance of hyphens in name is not verified")
     elif not blocked:  # the Claude name rule has its own message
         blocked.append(problem)
     if inputs.folder_problem:

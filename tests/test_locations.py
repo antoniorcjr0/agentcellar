@@ -2,7 +2,21 @@
 
 from dataclasses import dataclass, field
 
-from agentcellar.locations import Locations, Place, claude_order, locate, where_data, where_text
+from agentcellar.locations import (
+    PLAN_TRUST_NOTE,
+    TRUST_WARNING,
+    VERIFIED,
+    Locations,
+    Place,
+    claude_order,
+    codex_order,
+    codex_target_trust,
+    locate,
+    trust_notice,
+    trust_warning,
+    where_data,
+    where_text,
+)
 from agentcellar.models import Platform
 
 HOME = "/h"
@@ -15,6 +29,8 @@ class FakeProbe:
     counts: dict[str, int] = field(default_factory=dict)
     sources: set[str] = field(default_factory=set)
     links: dict[str, str] = field(default_factory=dict)
+    trusts: dict[str, str] = field(default_factory=dict)  # by root; the default is "not trusted"
+    hidden_files: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def resolve(self, path: str) -> str:
         return self.links.get(path, path)
@@ -28,6 +44,12 @@ class FakeProbe:
     def registered(self, path: str) -> bool:
         return path in self.sources
 
+    def trust(self, root: str):
+        return self.trusts.get(root, "not trusted")
+
+    def hidden(self, path: str) -> tuple[str, ...]:
+        return self.hidden_files.get(path, ())
+
 
 def places(found: Locations) -> list[tuple[str, str, str, bool]]:
     return [(p.tool, p.path, p.reason, p.inferred) for p in found.places]
@@ -39,7 +61,7 @@ def test_default_homes_and_current_directory_without_a_repository():
         ("claude", "/h/.claude/agents", "user", False),
         ("claude", "/w/app/.claude/agents", "project", False),
         ("codex", "/h/.codex/agents", "user", False),
-        ("codex", "/w/app/.codex/agents", "project", False),
+        ("codex", "/w/app/.codex/agents", "project", True),
     ]
 
 
@@ -77,8 +99,8 @@ def test_nested_directory_walks_up_to_the_repository_root_and_no_further():
         ("claude", "/w/.claude/agents", "ancestor", False),
         ("codex", "/h/.codex/agents", "user", False),
         ("codex", "/w/a/b/.codex/agents", "project", False),
-        ("codex", "/w/a/.codex/agents", "ancestor", True),
-        ("codex", "/w/.codex/agents", "ancestor", True),
+        ("codex", "/w/a/.codex/agents", "ancestor", False),
+        ("codex", "/w/.codex/agents", "ancestor", False),
     ]
 
 
@@ -146,9 +168,69 @@ def test_text_and_data_say_the_same_things():
     assert text.count("not read:") == 1
     data = where_data(found)
     assert set(data) == {"env", "places", "warnings", "not_read"}
+    assert data["places"][0]["trust"] is None
     assert isinstance(found.places[0], Place) and data["places"][0]["count"] == 1
 
 
-def test_inferred_places_say_so():
-    text = where_text(locate({}, HOME, "/w/a", FakeProbe(dirs={"/w/.git"})))
-    assert "/w/.codex/agents (ancestor) (inferred): not found" in text
+def test_a_codex_folder_without_a_repository_is_inferred_and_walk_up_is_verified():
+    without = where_text(locate({}, HOME, "/w/a", FakeProbe()))
+    assert "/w/a/.codex/agents (project, current directory) (inferred): not found" in without
+    within = where_text(locate({}, HOME, "/w/a", FakeProbe(dirs={"/w/.git"})))
+    assert "/w/.codex/agents (ancestor): not found" in within
+    assert VERIFIED in within and "Inferred: a root without .git" in within
+
+
+def codex_world(trust: str, count: int = 1) -> Locations:
+    probe = FakeProbe(
+        dirs={"/w/.git", "/w/a/.codex/agents", "/w/.codex/agents"},
+        counts={"/w/a/.codex/agents": count},
+        trusts={"/w": trust},
+    )
+    return locate({}, HOME, "/w/a", probe)
+
+
+def test_every_codex_project_folder_shares_the_trust_of_the_repository_root():
+    found = codex_world("trusted")
+    project = [p for p in found.places if p.tool == "codex" and p.reason != "user"]
+    assert [p.trust for p in project] == ["trusted", "trusted"]
+    assert [p.trust for p in found.places if p.reason == "user"] == [None, None]
+    assert codex_order(found) == (("/w/a/.codex/agents", "/w/.codex/agents"), ())
+
+
+def test_the_trust_state_and_the_warning_follow_the_probe():
+    for state, warned in (("trusted", False), ("not trusted", True), ("unknown", True)):
+        found = codex_world(state)
+        text = where_text(found)
+        assert f"1 agent, not registered, trust: {state}" in text
+        assert (TRUST_WARNING in text) is warned
+        assert text.count(TRUST_WARNING) == (1 if warned else 0)
+        assert (trust_notice(found) is not None) is warned
+    assert "Trust could not be read. " + TRUST_WARNING in where_text(codex_world("unknown"))
+
+
+def test_no_trust_warning_when_the_project_folder_holds_no_agents():
+    assert trust_notice(codex_world("not trusted", count=0)) is None
+    assert trust_warning("trusted") is None and trust_warning(None) is None
+
+
+def test_the_trust_state_is_in_the_json():
+    data = where_data(codex_world("not trusted"))
+    assert [p["trust"] for p in data["places"] if p["path"].endswith("/w/a/.codex/agents")] == [
+        "not trusted"
+    ]
+
+
+def test_a_file_codex_hides_is_a_warning_on_its_folder():
+    line = "/w/.codex/agents/x.toml: missing required key 'developer_instructions'"
+    probe = FakeProbe(dirs={"/w/.codex/agents"}, hidden_files={"/w/.codex/agents": (line,)})
+    found = locate({}, HOME, "/w", probe)
+    assert f"warning: {line}" in where_text(found)
+
+
+def test_target_trust_of_a_codex_project_and_not_of_the_personal_folder():
+    probe = FakeProbe(dirs={"/w/.git"}, trusts={"/w": "trusted"})
+    assert codex_target_trust("/w/a/.codex/agents", {}, HOME, probe) == "trusted"
+    assert codex_target_trust("/h/.codex/agents", {}, HOME, probe) is None
+    assert codex_target_trust("/w/other", {}, HOME, probe) is None
+    assert codex_target_trust("/x/.codex/agents", {"CODEX_HOME": "/x/.codex"}, HOME, probe) is None
+    assert PLAN_TRUST_NOTE.startswith("the file will be written")

@@ -96,11 +96,33 @@ def test_hostile_folder_names_are_read_and_never_raise(tmp_path):
     assert all(str(root) in a.source_path for a in agents)
 
 
-def test_a_codex_subfolder_is_not_read(tmp_path):
+def test_a_codex_subfolder_is_read(tmp_path):
     root = make_folder(tmp_path / "agents", {"top.toml": codex_text("top")})
     make_folder(root / "sub", {"inner.toml": codex_text("inner")})
     agents, skipped = scan_source(Source(str(root), "codex"))
-    assert names(agents) == ["top"] and skipped == []
+    assert names(agents) == ["inner", "top"] and skipped == []
+
+
+def test_codex_symlink_loop_and_deep_tree_are_skipped_with_a_reason(tmp_path):
+    root = make_folder(tmp_path / "agents" / "a", {"x.toml": codex_text("x")}).parent
+    (root / "a" / "b").symlink_to(root / "a", target_is_directory=True)
+    deep = root
+    for i in range(MAX_DEPTH + 8):
+        deep = deep / f"d{i}"
+    make_folder(deep, {"far.toml": codex_text("far")})
+    agents, skipped = scan_source(Source(str(root), "codex"))
+    assert names(agents) == ["x"]
+    assert sorted(s.reason for s in skipped) == ["already read", "too deep"]
+
+
+def test_the_same_codex_name_twice_in_a_tree_is_reported_twice(tmp_path):
+    root = tmp_path / "agents"
+    make_folder(root / "a", {"x.toml": codex_text("same")})
+    make_folder(root / "b", {"x.toml": codex_text("same")})
+    agents, _ = scan_source(Source(str(root), "codex"))
+    assert names(agents) == ["same", "same"]
+    listing = build_listing(agents, [], codex_projects=[str(root)])
+    assert [r.notes for r in listing.rows] == [("duplicate name (which one loads: inferred)",)] * 2
 
 
 def test_a_bad_file_in_a_subfolder_is_skipped_with_its_path(tmp_path):

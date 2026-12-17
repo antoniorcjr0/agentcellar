@@ -6,8 +6,8 @@ Claude Code
   <ROOT>/work/.claude/agents (project, current directory): not found
 Codex
   <ROOT>/orca/agents (env override): 1 agent, not registered
-  <ROOT>/work/.codex/agents (project, current directory): not found
-  note: whether Codex reads folders above the current directory or subfolders of an agents folder, and which copy wins, is not documented: those rules are shown as inferred
+  <ROOT>/work/.codex/agents (project, current directory) (inferred): not found
+  note: verified (Codex 0.171.0, 2026-12-17): project folders are read recursively and from the repository root down; a project agent beats a personal one; the name field is the identity. Inferred: a root without .git, subfolders of the personal folder, the order among nested folders, trust set on a parent folder
 Warnings
   two Claude Code homes: CLAUDE_CONFIG_DIR is set to <ROOT>/accounts/second and <HOME>/.claude also exists. Only <ROOT>/accounts/second/agents is looked at here; <HOME>/.claude is not read
   two Codex homes: CODEX_HOME is set to <ROOT>/orca and <HOME>/.codex also exists. Only <ROOT>/orca/agents is looked at here; <HOME>/.codex is not read

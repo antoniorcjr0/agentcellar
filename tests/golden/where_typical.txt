@@ -8,6 +8,6 @@ Claude Code
 Codex
   <HOME>/.codex/agents (user): 1 agent, not registered
   <ROOT>/work/app/.codex/agents (project, current directory): not found
-  <ROOT>/work/.codex/agents (ancestor) (inferred): not found
-  note: whether Codex reads folders above the current directory or subfolders of an agents folder, and which copy wins, is not documented: those rules are shown as inferred
+  <ROOT>/work/.codex/agents (ancestor): not found
+  note: verified (Codex 0.171.0, 2026-12-17): project folders are read recursively and from the repository root down; a project agent beats a personal one; the name field is the identity. Inferred: a root without .git, subfolders of the personal folder, the order among nested folders, trust set on a parent folder
 not read: managed settings, --agents, plugins

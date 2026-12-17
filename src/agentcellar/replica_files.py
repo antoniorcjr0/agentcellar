@@ -24,6 +24,8 @@ from agentcellar.cellar import (
     utc_now,
 )
 from agentcellar.cellar_files import TEMP_PREFIX, TEMP_SUFFIX, CellarFiles, atomic_write
+from agentcellar.locations import PLAN_TRUST_NOTE, trust_warning
+from agentcellar.locations_fs import replication_trust
 from agentcellar.models import Agent, Platform
 from agentcellar.replicate import (
     ManifestEntry,
@@ -177,6 +179,9 @@ def gather(home: Path, store: CellarFiles, request: Request) -> Gathered:
     missing, problem = _missing_dirs(folder)
     manifest = {e.path: e.sha256 for e in read_manifest(home)}
     agents, warnings = _target_agents(home, store, request, folder)
+    trust = replication_trust(str(folder), Path.home()) if request.to == "codex" else None
+    if notice := trust_warning(trust):
+        warnings = [*warnings, notice, PLAN_TRUST_NOTE]  # shown before the confirmation (ADR 0015)
 
     def probe(path: str) -> Probe:
         try:

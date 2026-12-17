@@ -1,6 +1,7 @@
 """Which copy wins (ADR 0014 D7), and what `list` and `status` print about it."""
 
 from agentcellar.listing import build_listing, copy_notes
+from agentcellar.models import VERIFIED
 from conftest import claude_text, make_agent, make_folder
 
 
@@ -41,10 +42,50 @@ def test_codex_no_winner():
         agent("a", "/h/.codex/agents/a.toml", "codex"),
     ]
     notes = copy_notes(copies, [])
-    assert set(notes.values()) == {("precedence is not documented (inferred)",)}
+    assert set(notes.values()) == {("duplicate name (which one loads: inferred)",)}
     listing = build_listing(copies, [])
     assert all(r.duplicate_name for r in listing.rows)
     assert not any("shadowed" in n for r in listing.rows for n in r.notes)
+
+
+def test_codex_project_over_personal():
+    copies = [
+        agent("a", "/w/.codex/agents/a.toml", "codex"),
+        agent("a", "/h/.codex/agents/a.toml", "codex"),
+    ]
+    notes = copy_notes(copies, [], (), ["/w/.codex/agents"], ["/h/.codex/agents"])
+    assert notes["/w/.codex/agents/a.toml"] == ("used by Codex, " + VERIFIED,)
+    assert notes["/h/.codex/agents/a.toml"] == ("shadowed by /w/.codex/agents/a.toml, " + VERIFIED,)
+
+
+def test_codex_nested_nearest_wins_inferred():
+    projects = ["/w/a/.codex/agents", "/w/.codex/agents"]
+    copies = [
+        agent("a", "/w/.codex/agents/a.toml", "codex"),
+        agent("a", "/w/a/.codex/agents/a.toml", "codex"),
+    ]
+    notes = copy_notes(copies, [], (), projects, [])
+    assert notes["/w/a/.codex/agents/a.toml"] == ("used by Codex (inferred)",)
+    assert notes["/w/.codex/agents/a.toml"] == ("shadowed by /w/a/.codex/agents/a.toml (inferred)",)
+
+
+def test_codex_same_name_twice_in_one_tree_reports_both():
+    folders = ["/w/.codex/agents"]
+    copies = [
+        agent("a", "/w/.codex/agents/x/a.toml", "codex"),
+        agent("a", "/w/.codex/agents/y/a.toml", "codex"),
+    ]
+    notes = copy_notes(copies, [], (), folders, [])
+    assert set(notes.values()) == {("duplicate name (which one loads: inferred)",)}
+    assert len(notes) == 2
+
+
+def test_same_name_on_both_platforms_is_no_conflict():
+    copies = [
+        agent("a", "/w/.codex/agents/a.toml", "codex"),
+        agent("a", "/w/.claude/agents/a.md"),
+    ]
+    assert copy_notes(copies, ["/w/.claude/agents"], (), ["/w/.codex/agents"], []) == {}
 
 
 def test_a_folder_outside_the_model_is_neither_winner_nor_shadowed():

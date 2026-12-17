@@ -20,6 +20,7 @@ from agentcellar.init_plan import (
     both_kinds_reason,
     control_character_reason,
 )
+from agentcellar.locations import Trust
 from agentcellar.locations_fs import read_locations
 from agentcellar.models import Platform
 from agentcellar.replicate import printable
@@ -62,11 +63,13 @@ def _kinds(folder: Path) -> set[Platform]:
 
 def find_folders(
     home: Path, user_home: Path, cwd: Path
-) -> tuple[list[Folder], list[tuple[str, str, bool]], list[NotOffered]]:
-    """The existing places of the locations model that hold agents (ADR 0014)."""
+) -> tuple[list[Folder], list[tuple[str, str, bool]], list[NotOffered], Trust | None]:
+    """The existing places of the locations model that hold agents (ADR 0014), and the trust
+    state of the Codex project folders among them (ADR 0015)."""
     offered: list[Folder] = []
     already: list[tuple[str, str, bool]] = []
     refused: list[NotOffered] = []
+    trust: Trust | None = None
     for place in read_locations(home, user_home, cwd).places:
         if not place.is_dir:
             continue
@@ -80,6 +83,8 @@ def find_folders(
             kinds.add(place.tool)
         if not kinds:
             continue
+        if place.trust and place.tool == "codex":
+            trust = place.trust
         if place.registered:
             already.append((path, place.reason, place.inferred))
         elif any(unicodedata.category(c) == "Cc" for c in path):
@@ -92,7 +97,7 @@ def find_folders(
             offered.append(
                 Folder(path, platform, len(agents), len(skipped), place.reason, place.inferred)
             )
-    return offered, already, refused
+    return offered, already, refused, trust
 
 
 def run_tool(command: list[str]) -> tuple[int | None, str]:
@@ -146,8 +151,9 @@ def discover(
     folders: list[Folder] = []
     registered: list[tuple[str, str, bool]] = []
     refused: list[NotOffered] = []
+    trust: Trust | None = None
     if not skip_sources:
-        folders, registered, refused = find_folders(home, user_home, cwd)
+        folders, registered, refused, trust = find_folders(home, user_home, cwd)
     tools: list[Tool] = []
     on_path = shutil.which(SERVER_NAME)
     can_register = on_path is not None and Path(on_path).resolve() == running
@@ -161,6 +167,7 @@ def discover(
         can_register,
         skip_sources,
         skip_mcp,
+        trust,
     )
 
 

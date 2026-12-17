@@ -33,7 +33,9 @@ from agentcellar.locations import (
     NOT_READ_TEXT,
     Locations,
     claude_order,
+    codex_order,
     label,
+    trust_notice,
 )
 from agentcellar.locations_fs import read_locations
 from agentcellar.models import Agent, Platform, Skipped
@@ -351,6 +353,7 @@ def list_page(view: View, query: Query) -> Page:
             view.resolution.state,
             claude_order(view.locations),
             claude_sources(view),
+            *codex_order(view.locations),
         )
         rows = [r for r in listing.rows if keeps(r.agent.platform, r.in_cellar, query)]
         parts.append(
@@ -492,7 +495,9 @@ def detail_page(view: View, platform: str, name: str) -> Page:
         if len(agents) > 1:
             others = ", ".join(a.source_path for a in agents[1:])
             parts.append(element("p", f"Also defined in: {others}"))
-    notes = copy_notes(copies, claude_order(view.locations), claude_sources(view))
+    notes = copy_notes(
+        copies, claude_order(view.locations), claude_sources(view), *codex_order(view.locations)
+    )
     if notes:
         shown: list[list[object]] = [
             [a.source_path, join([note_mark(n) for n in notes.get(a.source_path, ())])]
@@ -821,7 +826,12 @@ def status_page(view: View) -> Page:
         manifest = []
         parts.append(element("p", str(exc), cls="error"))
     if status.rows:
-        notes = copy_notes(view.loaded, claude_order(view.locations), claude_sources(view))
+        notes = copy_notes(
+            view.loaded,
+            claude_order(view.locations),
+            claude_sources(view),
+            *codex_order(view.locations),
+        )
         heads: tuple[str, ...] = ("Platform", "Name", "Version", "Source copy", "Differing copies")
         rows: list[list[object]] = [
             [
@@ -906,6 +916,7 @@ def where_section(locations: Locations, start: Path) -> list[Html]:
             "not found" if not p.exists else "a file, not a folder" if not p.is_dir else "yes",
             p.count if p.is_dir else "",
             "yes" if p.registered else "no",
+            p.trust or "",
             "; ".join(p.warnings),
         ]
         for p in locations.places
@@ -916,10 +927,14 @@ def where_section(locations: Locations, start: Path) -> list[Html]:
             "p", "Places are read from ", code(str(start)), ", the folder this page was started in."
         ),
         element("dl", *variables),
-        table(("Tool", "Path", "Why", "Exists", "Agents", "Registered", "Warning"), places),
+        table(
+            ("Tool", "Path", "Why", "Exists", "Agents", "Registered", "Trust", "Warning"), places
+        ),
         element("p", CODEX_NOTE + ".", cls="muted"),
         element("p", NOT_READ_TEXT + ".", cls="muted"),
     ]
+    if notice := trust_notice(locations):
+        parts.append(element("p", notice, cls="error"))
     if locations.warnings:
         parts.append(element("ul", *[element("li", w) for w in locations.warnings], cls="error"))
     return parts
