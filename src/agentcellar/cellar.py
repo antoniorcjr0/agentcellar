@@ -372,6 +372,7 @@ class StatusRow:
     version: int
     state: str  # missing, same or differs
     differing: tuple[str, ...]  # paths of the source copies that differ
+    copies: tuple[str, ...] = ()  # paths of every source copy
 
 
 @dataclass(frozen=True)
@@ -391,7 +392,16 @@ def build_status(cellar: list[CellarEntry], sources: Iterable[Agent]) -> Status:
         copies = found.get((entry.platform, entry.name), [])
         differing = tuple(sorted(a.source_path for a in copies if a.content_hash != entry.sha256))
         state = "missing" if not copies else "differs" if differing else "same"
-        rows.append(StatusRow(entry.platform, entry.name, entry.version, state, differing))
+        rows.append(
+            StatusRow(
+                entry.platform,
+                entry.name,
+                entry.version,
+                state,
+                differing,
+                tuple(sorted(a.source_path for a in copies)),
+            )
+        )
     cellared = {(e.platform, e.name) for e in cellar}
     others = sorted(
         (a for pair, copies in found.items() if pair not in cellared for a in copies),

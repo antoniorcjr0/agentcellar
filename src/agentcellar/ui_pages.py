@@ -114,6 +114,10 @@ class View:
     start: Path  # the folder the page was started in; the places are read from it
 
 
+def claude_sources(view: View) -> list[str]:
+    return [s.path for s, _ in view.registered if s.platform == "claude"]
+
+
 def load_view(home: Path) -> View:
     """Read sources and cellar now. A missing home is an empty state: nothing is created."""
     store = CellarFiles(home)
@@ -342,7 +346,11 @@ def list_page(view: View, query: Query) -> Page:
         parts.append(search_results(view, query))
     else:
         listing = build_listing(
-            view.resolution.agents, [], view.resolution.state, claude_order(view.locations)
+            view.resolution.agents,
+            [],
+            view.resolution.state,
+            claude_order(view.locations),
+            claude_sources(view),
         )
         rows = [r for r in listing.rows if keeps(r.agent.platform, r.in_cellar, query)]
         parts.append(
@@ -484,7 +492,7 @@ def detail_page(view: View, platform: str, name: str) -> Page:
         if len(agents) > 1:
             others = ", ".join(a.source_path for a in agents[1:])
             parts.append(element("p", f"Also defined in: {others}"))
-    notes = copy_notes(copies, claude_order(view.locations))
+    notes = copy_notes(copies, claude_order(view.locations), claude_sources(view))
     if notes:
         shown: list[list[object]] = [
             [a.source_path, join([note_mark(n) for n in notes.get(a.source_path, ())])]
@@ -813,6 +821,8 @@ def status_page(view: View) -> Page:
         manifest = []
         parts.append(element("p", str(exc), cls="error"))
     if status.rows:
+        notes = copy_notes(view.loaded, claude_order(view.locations), claude_sources(view))
+        heads: tuple[str, ...] = ("Platform", "Name", "Version", "Source copy", "Differing copies")
         rows: list[list[object]] = [
             [
                 badge(r.platform),
@@ -823,9 +833,19 @@ def status_page(view: View) -> Page:
             ]
             for r in status.rows
         ]
-        parts.append(
-            table(("Platform", "Name", "Version", "Source copy", "Differing copies"), rows)
-        )
+        if any(notes.get(path) for r in status.rows for path in r.copies):
+            heads += ("Copy used",)
+            for cells_, r in zip(rows, status.rows, strict=True):
+                cells_.append(
+                    join(
+                        [
+                            element("div", path + ": ", note_mark(n))
+                            for path in r.copies
+                            for n in notes.get(path, ())
+                        ]
+                    )
+                )
+        parts.append(table(heads, rows))
     else:
         parts.append(
             element(

@@ -33,23 +33,37 @@ def _folder_of(agent: Agent, folders: Sequence[str]) -> int | None:
     return max(held, key=lambda i: len(folders[i])) if held else None
 
 
+def _source_of(agent: Agent, sources: Sequence[str]) -> str | None:
+    held = [s for s in sources if PurePath(agent.source_path).is_relative_to(s)]
+    return max(held, key=len) if held else None
+
+
 def copy_notes(
-    agents: Iterable[Agent], claude_folders: Sequence[str]
+    agents: Iterable[Agent], claude_folders: Sequence[str], claude_sources: Sequence[str] = ()
 ) -> dict[str, tuple[str, ...]]:
     """Notes per source path. `claude_folders` is in the order Claude Code prefers them.
 
     Claude: among copies with the same name in different folders of the model, the first folder
     wins and the others are `shadowed by <path>`; two copies in one folder are both warned about.
-    A registered folder that is not in the model takes no part. Codex: no winner is claimed.
+    A registered Claude source outside the model claims no winner, but the same name twice inside
+    it still gets the "loads only one" warning, because that is a property of the tree.
+    Codex: no winner is claimed.
     """
     notes: dict[str, list[str]] = defaultdict(list)
     by_name: defaultdict[str, list[tuple[int, Agent]]] = defaultdict(list)
     codex: defaultdict[str, list[Agent]] = defaultdict(list)
+    outside: defaultdict[tuple[str, str], list[Agent]] = defaultdict(list)
     for agent in agents:
         if agent.platform == "codex":
             codex[agent.name].append(agent)
         elif (rank := _folder_of(agent, claude_folders)) is not None:
             by_name[agent.name].append((rank, agent))
+        elif (root := _source_of(agent, claude_sources)) is not None:
+            outside[(root, agent.name)].append(agent)
+    for twins in outside.values():
+        if len(twins) > 1:
+            for agent in twins:
+                notes[agent.source_path].append(LOADS_ONE)
     for copies in by_name.values():
         best = min(rank for rank, _ in copies)
         winners = sorted(a.source_path for rank, a in copies if rank == best)
@@ -76,11 +90,12 @@ def build_listing(
     skipped: Iterable[Skipped],
     cellar_state: CellarState | None = None,
     claude_folders: Sequence[str] = (),
+    claude_sources: Sequence[str] = (),
 ) -> Listing:
     ordered = sorted(agents, key=lambda a: (a.platform, a.name, a.source_path))
     names = Counter(a.name for a in ordered)
     state = cellar_state or {}
-    notes = copy_notes(ordered, claude_folders)
+    notes = copy_notes(ordered, claude_folders, claude_sources)
     rows = tuple(
         Row(
             a,
@@ -99,3 +114,8 @@ def summary_counts(listing: Listing) -> dict[str, int]:
     counts: dict[str, int] = {platform: per_platform[platform] for platform in PLATFORMS}
     counts["skipped"] = len(listing.skipped)
     return counts
+
+
+def copy_marks(paths: Iterable[str], notes: dict[str, tuple[str, ...]]) -> list[str]:
+    """`path: note` for each source copy that has notes, so a row with several copies says which."""
+    return [f"{path}: {note}" for path in paths for note in notes.get(path, ())]

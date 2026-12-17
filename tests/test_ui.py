@@ -1458,6 +1458,15 @@ def test_list_and_agent_page_show_which_copy_wins(env, monkeypatch):
     assert [str(user / "dup.md"), f"shadowed by {project / 'dup.md'}"] in copy_rows
 
 
+def test_status_page_marks_the_source_copy_of_a_cellared_agent(env, monkeypatch):
+    project, user = shadow_world(env, monkeypatch)
+    assert env.run("adopt", "dup", "--source", str(user))[0] == 0
+    _, page = get("/status", env.cellar)
+    text = " ".join(" ".join(r) for r in cells(page))
+    assert f"{user / 'dup.md'}: shadowed by {project / 'dup.md'}" in text
+    assert f"{project / 'dup.md'}: used by Claude Code" in text
+
+
 def test_the_pages_with_shadowed_copies_write_nothing(env, monkeypatch):
     shadow_world(env, monkeypatch)
     before = snapshot(env.root)

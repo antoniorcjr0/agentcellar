@@ -33,7 +33,7 @@ from agentcellar.init_plan import (
     render_plan,
     render_summary,
 )
-from agentcellar.listing import Listing, build_listing, copy_notes, summary_counts
+from agentcellar.listing import Listing, build_listing, copy_marks, copy_notes, summary_counts
 from agentcellar.locations import NOT_READ_TEXT, claude_order, where_data, where_text
 from agentcellar.locations_fs import read_locations
 from agentcellar.models import PLATFORMS, Platform, Skipped
@@ -287,6 +287,7 @@ def run_list(args: argparse.Namespace) -> int:
         [*loaded.skipped, *resolution.skipped],
         resolution.state,
         claude_folders(),
+        loaded.claude_sources,
     )
     if args.as_json:
         sys.stdout.write(format_json(listing))
@@ -437,12 +438,14 @@ def run_status() -> int:
         except ReplicationError as exc:
             print(f"warning: {exc}", file=sys.stderr)
             manifest = []
-    folders = claude_folders()
+    notes = copy_notes(loaded.agents, claude_folders(), loaded.claude_sources)
     print_warnings(loaded.skipped)
     if not status.rows:
         print("no agents in the cellar")
     else:
-        rows = [STATUS_COLUMNS] + [
+        marks = [copy_marks(r.copies, notes) for r in status.rows]
+        header = STATUS_COLUMNS + ((NOTE_COLUMN,) if any(marks) else ())
+        rows = [header] + [
             (
                 r.platform,
                 printable(r.name),
@@ -451,13 +454,13 @@ def run_status() -> int:
                 if r.state != "differs"
                 else "differs: " + printable(", ".join(r.differing)),
             )
-            for r in status.rows
+            + ((printable("; ".join(found)),) if any(marks) else ())
+            for r, found in zip(status.rows, marks, strict=True)
         ]
         print(format_rows(rows))
     if status.not_in_cellar:
         print()
         print("not in the cellar:")
-        notes = copy_notes(loaded.agents, folders)
         header = UNCELLARED_COLUMNS + ((NOTE_COLUMN,) if notes else ())
         uncellared = [header] + [
             (a.platform, printable(a.name), printable(a.source_path))

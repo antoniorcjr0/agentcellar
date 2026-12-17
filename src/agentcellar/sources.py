@@ -110,6 +110,7 @@ class Loaded:
     nothing_registered: bool  # true before the filters are applied
     agents: list[Agent]
     skipped: list[Skipped]
+    claude_sources: tuple[str, ...] = ()  # the registered Claude folders that were read
 
 
 def load_agents(home: Path, platform: Platform | None = None, source: str | None = None) -> Loaded:
@@ -129,7 +130,8 @@ def load_agents(home: Path, platform: Platform | None = None, source: str | None
         found, bad = scan_source(entry)
         agents += found
         skipped += bad
-    return Loaded(nothing_registered, agents, skipped)
+    claude = tuple(s.path for s in sources if s.platform == "claude")
+    return Loaded(nothing_registered, agents, skipped, claude)
 
 
 MAX_DEPTH = 32  # ADR 0014 D6: deeper subtrees are skipped with a reason
@@ -163,7 +165,7 @@ def _claude_files(root: Path, skipped: list[Skipped]) -> list[Path]:
                 skipped.append(Skipped(str(entry), "outside the folder"))
             elif entry.is_dir():
                 if target in seen:
-                    skipped.append(Skipped(str(entry), "loop"))
+                    skipped.append(Skipped(str(entry), "already read"))
                 elif depth + 1 > MAX_DEPTH:
                     skipped.append(Skipped(str(entry), "too deep"))
                 else:

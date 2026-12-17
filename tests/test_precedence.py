@@ -83,3 +83,17 @@ def test_list_and_status_print_the_marks_and_the_not_read_line_once(env, monkeyp
         assert command == "status" or shadow in out
     assert shadow in env.run("status")[1]
     assert shadow in env.run("list", "--json")[1]
+
+
+def test_status_marks_the_source_copy_of_a_cellared_agent(env, monkeypatch):
+    project = make_folder(env.root / "work" / ".claude" / "agents", {"a.md": claude_text("a")})
+    user = make_folder(env.home / ".claude" / "agents", {"a.md": claude_text("a")})
+    work = project.parent.parent
+    (work / ".git").mkdir()
+    monkeypatch.chdir(work)
+    assert env.run("sources", "add", str(project))[0] == 0
+    assert env.run("sources", "add", str(user))[0] == 0
+    assert env.run("adopt", "a", "--source", str(user))[0] == 0
+    out = env.run("status")[1]
+    assert f"{user / 'a.md'}: shadowed by {project / 'a.md'}" in out
+    assert f"{project / 'a.md'}: used by Claude Code" in out

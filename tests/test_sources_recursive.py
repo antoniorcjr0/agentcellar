@@ -29,12 +29,29 @@ def test_the_same_name_in_sibling_subfolders_is_kept_and_warned_about(tmp_path):
     assert [r.notes for r in listing.rows] == [("Claude Code loads only one",)] * 2
 
 
-def test_a_link_back_to_a_parent_is_a_loop_not_an_error(tmp_path):
+def test_the_same_name_in_a_source_outside_the_model_is_warned_about(tmp_path):
+    root = tmp_path / "lib"
+    make_folder(root / "a", {"x.md": claude_text("dup")})
+    make_folder(root / "b", {"x.md": claude_text("dup")})
+    other = make_folder(tmp_path / "other", {"x.md": claude_text("dup")})
+    agents = [
+        *scan_source(Source(str(root), "claude"))[0],
+        *scan_source(Source(str(other), "claude"))[0],
+    ]
+    listing = build_listing(agents, [], claude_sources=[str(root), str(other)])
+    notes = {r.agent.source_path: r.notes for r in listing.rows}
+    assert notes[str(other / "x.md")] == ()  # another tree: nothing to choose between
+    assert [n for p, n in notes.items() if p.startswith(str(root))] == [
+        ("Claude Code loads only one",)
+    ] * 2
+
+
+def test_a_link_back_to_a_parent_is_skipped_as_already_read(tmp_path):
     root = make_folder(tmp_path / "agents" / "a", {"x.md": claude_text("x")}).parent
     (root / "a" / "b").symlink_to(root / "a", target_is_directory=True)
     agents, skipped = scan_source(Source(str(root), "claude"))
     assert names(agents) == ["x"]
-    assert [(Path(s.path).name, s.reason) for s in skipped] == [("b", "loop")]
+    assert [(Path(s.path).name, s.reason) for s in skipped] == [("b", "already read")]
 
 
 def test_a_link_that_leaves_the_folder_is_not_followed(tmp_path):
