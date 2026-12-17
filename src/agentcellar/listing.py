@@ -1,10 +1,15 @@
 """Order agents, flag duplicate names and count them. Pure: it reads nothing itself."""
 
-from collections import Counter
-from collections.abc import Iterable
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import PurePath
 
 from agentcellar.models import PLATFORMS, Agent, CellarState, Skipped
+
+USED = "used by Claude Code"
+LOADS_ONE = "Claude Code loads only one"
+CODEX_UNDOCUMENTED = "precedence is not documented (inferred)"
 
 
 @dataclass(frozen=True)
@@ -13,6 +18,7 @@ class Row:
     duplicate_name: bool
     in_cellar: bool = False
     source_differs: bool = False
+    notes: tuple[str, ...] = ()  # which copy a tool loads, and what is not known (ADR 0014)
 
 
 @dataclass(frozen=True)
@@ -21,18 +27,67 @@ class Listing:
     skipped: tuple[Skipped, ...]
 
 
+def _folder_of(agent: Agent, folders: Sequence[str]) -> int | None:
+    """The rank of the most specific Claude folder that holds the agent's file."""
+    held = [i for i, f in enumerate(folders) if PurePath(agent.source_path).is_relative_to(f)]
+    return max(held, key=lambda i: len(folders[i])) if held else None
+
+
+def copy_notes(
+    agents: Iterable[Agent], claude_folders: Sequence[str]
+) -> dict[str, tuple[str, ...]]:
+    """Notes per source path. `claude_folders` is in the order Claude Code prefers them.
+
+    Claude: among copies with the same name in different folders of the model, the first folder
+    wins and the others are `shadowed by <path>`; two copies in one folder are both warned about.
+    A registered folder that is not in the model takes no part. Codex: no winner is claimed.
+    """
+    notes: dict[str, list[str]] = defaultdict(list)
+    by_name: defaultdict[str, list[tuple[int, Agent]]] = defaultdict(list)
+    codex: defaultdict[str, list[Agent]] = defaultdict(list)
+    for agent in agents:
+        if agent.platform == "codex":
+            codex[agent.name].append(agent)
+        elif (rank := _folder_of(agent, claude_folders)) is not None:
+            by_name[agent.name].append((rank, agent))
+    for copies in by_name.values():
+        best = min(rank for rank, _ in copies)
+        winners = sorted(a.source_path for rank, a in copies if rank == best)
+        for rank, agent in copies:
+            same_folder = [a for r, a in copies if r == rank]
+            if len(same_folder) > 1:
+                notes[agent.source_path].append(LOADS_ONE)
+            if len(copies) == len(same_folder):
+                continue
+            if rank == best:
+                notes[agent.source_path].append(USED)
+            else:
+                where = winners[0] if len(winners) == 1 else claude_folders[best]
+                notes[agent.source_path].append(f"shadowed by {where}")
+    for twins in codex.values():
+        if len(twins) > 1:
+            for agent in twins:
+                notes[agent.source_path].append(CODEX_UNDOCUMENTED)
+    return {path: tuple(found) for path, found in notes.items()}
+
+
 def build_listing(
-    agents: Iterable[Agent], skipped: Iterable[Skipped], cellar_state: CellarState | None = None
+    agents: Iterable[Agent],
+    skipped: Iterable[Skipped],
+    cellar_state: CellarState | None = None,
+    claude_folders: Sequence[str] = (),
 ) -> Listing:
     ordered = sorted(agents, key=lambda a: (a.platform, a.name, a.source_path))
     names = Counter(a.name for a in ordered)
     state = cellar_state or {}
+    notes = copy_notes(ordered, claude_folders)
     rows = tuple(
         Row(
             a,
             names[a.name] > 1,
             (a.platform, a.name) in state,
             state.get((a.platform, a.name), False),
+            notes.get(a.source_path, ()),
         )
         for a in ordered
     )

@@ -8,6 +8,7 @@ import shlex
 from dataclasses import dataclass
 from typing import Literal
 
+from agentcellar.locations import label
 from agentcellar.models import Platform
 from agentcellar.replicate import printable
 
@@ -24,7 +25,8 @@ class Folder:
     platform: Platform
     agents: int
     skipped: int
-    current_directory: bool
+    reason: str  # why the place is considered: user, project, ancestor, env override
+    inferred: bool
 
 
 @dataclass(frozen=True)
@@ -46,7 +48,7 @@ class Tool:
 @dataclass(frozen=True)
 class Findings:
     folders: tuple[Folder, ...] = ()
-    registered: tuple[tuple[str, bool], ...] = ()  # path, under the current directory
+    registered: tuple[tuple[str, str, bool], ...] = ()  # path, reason, inferred
     not_offered: tuple[NotOffered, ...] = ()
     tools: tuple[Tool, ...] = ()
     can_register: bool = True  # false when the running program is not the one on the PATH
@@ -107,14 +109,14 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
         lines.append("  folders: skipped (--skip-sources)")
     else:
         for folder in findings.folders:
-            where = _where(folder.current_directory)
             lines.append(
-                f"  folder {printable(folder.path)}{where}: {folder.platform}, "
+                f"  folder {printable(folder.path)} {label(folder.reason, folder.inferred)}: "
+                f"{folder.platform}, "
                 f"{_agents(folder.agents)}, {folder.skipped} skipped"
             )
         lines += [
-            f"  folder {printable(p)}{_where(here)}: already registered"
-            for p, here in findings.registered
+            f"  folder {printable(p)} {label(reason, inferred)}: already registered"
+            for p, reason, inferred in findings.registered
         ]
         lines += [
             f"  folder {printable(n.path)}: not offered, {printable(n.reason)}"
@@ -141,10 +143,6 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
     else:
         lines.append("nothing to do")
     return "\n".join(lines) + "\n"
-
-
-def _where(current_directory: bool) -> str:
-    return " (current directory)" if current_directory else ""
 
 
 def _agents(count: int) -> str:

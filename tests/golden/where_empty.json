@@ -1,0 +1,58 @@
+{
+  "env": {
+    "CLAUDE_CONFIG_DIR": null,
+    "CODEX_HOME": null
+  },
+  "places": [
+    {
+      "tool": "claude",
+      "path": "<HOME>/.claude/agents",
+      "reason": "user",
+      "inferred": false,
+      "exists": false,
+      "is_dir": false,
+      "count": 0,
+      "registered": false,
+      "warnings": []
+    },
+    {
+      "tool": "claude",
+      "path": "<ROOT>/work/.claude/agents",
+      "reason": "project",
+      "inferred": false,
+      "exists": false,
+      "is_dir": false,
+      "count": 0,
+      "registered": false,
+      "warnings": []
+    },
+    {
+      "tool": "codex",
+      "path": "<HOME>/.codex/agents",
+      "reason": "user",
+      "inferred": false,
+      "exists": false,
+      "is_dir": false,
+      "count": 0,
+      "registered": false,
+      "warnings": []
+    },
+    {
+      "tool": "codex",
+      "path": "<ROOT>/work/.codex/agents",
+      "reason": "project",
+      "inferred": false,
+      "exists": false,
+      "is_dir": false,
+      "count": 0,
+      "registered": false,
+      "warnings": []
+    }
+  ],
+  "warnings": [],
+  "not_read": [
+    "managed settings",
+    "--agents",
+    "plugins"
+  ]
+}

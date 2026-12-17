@@ -8,7 +8,6 @@ import json
 import re
 import shlex
 import shutil
-from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import zip_longest
@@ -28,7 +27,15 @@ from agentcellar.cellar import (
 )
 from agentcellar.cellar_files import CellarFiles
 from agentcellar.find import MAX_LIMIT, QueryError, find
-from agentcellar.listing import Row, build_listing, summary_counts
+from agentcellar.listing import LOADS_ONE, Row, build_listing, copy_notes, summary_counts
+from agentcellar.locations import (
+    CODEX_NOTE,
+    NOT_READ_TEXT,
+    Locations,
+    claude_order,
+    label,
+)
+from agentcellar.locations_fs import read_locations
 from agentcellar.models import Agent, Platform, Skipped
 from agentcellar.replica_files import gather, read_manifest
 from agentcellar.replicate import (
@@ -103,24 +110,38 @@ class View:
     resolution: Resolution
     skipped: list[Skipped]
     problems: list[str]
+    locations: Locations
+    start: Path  # the folder the page was started in; the places are read from it
 
 
 def load_view(home: Path) -> View:
     """Read sources and cellar now. A missing home is an empty state: nothing is created."""
     store = CellarFiles(home)
+    start = Path.cwd()
     if not home.is_dir():
-        return View(store, [], True, [], [], resolve([], []), [], [])
+        places = read_locations(None, Path.home(), start)
+        return View(store, [], True, [], [], resolve([], []), [], [], places, start)
     problems: list[str] = []
     try:
         loaded = load_agents(home)
         sources = load_sources(home)
+        places = read_locations(home, Path.home(), start)
     except SourceError as exc:
         problems.append(str(exc))
         loaded, sources = Loaded(True, [], []), []
+        places = read_locations(None, Path.home(), start)
     entries = read_cellar(store)
     resolution = resolve(loaded.agents, entries)
-    counts = Counter((a.platform, Path(a.source_path).parent) for a in loaded.agents)
-    registered = [(s, counts[(s.platform, Path(s.path))]) for s in sources]
+    registered = [
+        (
+            s,
+            sum(
+                a.platform == s.platform and Path(a.source_path).is_relative_to(s.path)
+                for a in loaded.agents
+            ),
+        )
+        for s in sources
+    ]
     skipped = [*loaded.skipped, *resolution.skipped]
     return View(
         store,
@@ -131,6 +152,8 @@ def load_view(home: Path) -> View:
         resolution,
         skipped,
         problems,
+        places,
+        start,
     )
 
 
@@ -224,6 +247,11 @@ def keeps(agent_platform: str, in_cellar: bool, query: Query) -> bool:
     return not (query.cellar == "only" and not in_cellar or query.cellar == "not" and in_cellar)
 
 
+def note_mark(note: str) -> Html:
+    kind = "warn" if note.startswith("shadowed by") or note == LOADS_ONE else "ok"
+    return mark(note, kind)
+
+
 def rows_table(rows: list[Row]) -> Html:
     cells: list[list[object]] = [
         [
@@ -231,7 +259,10 @@ def rows_table(rows: list[Row]) -> Html:
             badge(r.agent.platform),
             short(r.agent.description),
             mark("in cellar", "ok") if r.in_cellar else "",
-            mark("source differs", "warn") if r.source_differs else "",
+            join(
+                ([mark("source differs", "warn")] if r.source_differs else [])
+                + [note_mark(n) for n in r.notes]
+            ),
         ]
         for r in rows
     ]
@@ -310,7 +341,9 @@ def list_page(view: View, query: Query) -> Page:
     elif query.q:
         parts.append(search_results(view, query))
     else:
-        listing = build_listing(view.resolution.agents, [], view.resolution.state)
+        listing = build_listing(
+            view.resolution.agents, [], view.resolution.state, claude_order(view.locations)
+        )
         rows = [r for r in listing.rows if keeps(r.agent.platform, r.in_cellar, query)]
         parts.append(
             rows_table(rows)
@@ -451,6 +484,13 @@ def detail_page(view: View, platform: str, name: str) -> Page:
         if len(agents) > 1:
             others = ", ".join(a.source_path for a in agents[1:])
             parts.append(element("p", f"Also defined in: {others}"))
+    notes = copy_notes(copies, claude_order(view.locations))
+    if notes:
+        shown: list[list[object]] = [
+            [a.source_path, join([note_mark(n) for n in notes.get(a.source_path, ())])]
+            for a in copies
+        ]
+        parts += [element("h2", "Copies"), table(("Path", "Note"), shown)]
     if entry is not None and not entry.damaged:
         parts.append(versions_section(view, entry))
         differing = [a for a in copies if a.content_hash != entry.sha256]
@@ -828,6 +868,43 @@ def status_page(view: View) -> Page:
     return page("Status", "/status", *parts)
 
 
+def where_section(locations: Locations, start: Path) -> list[Html]:
+    """The same places as `agentcellar where` (ADR 0014)."""
+    variables = [
+        part
+        for name, value in locations.env
+        for part in (
+            element("dt", name),
+            element("dd", "not set" if value is None else value or "empty, ignored"),
+        )
+    ]
+    places: list[list[object]] = [
+        [
+            p.tool,
+            p.path,
+            label(p.reason, p.inferred),
+            "not found" if not p.exists else "a file, not a folder" if not p.is_dir else "yes",
+            p.count if p.is_dir else "",
+            "yes" if p.registered else "no",
+            "; ".join(p.warnings),
+        ]
+        for p in locations.places
+    ]
+    parts = [
+        element("h2", "Where the tools look for agents"),
+        element(
+            "p", "Places are read from ", code(str(start)), ", the folder this page was started in."
+        ),
+        element("dl", *variables),
+        table(("Tool", "Path", "Why", "Exists", "Agents", "Registered", "Warning"), places),
+        element("p", CODEX_NOTE + ".", cls="muted"),
+        element("p", NOT_READ_TEXT + ".", cls="muted"),
+    ]
+    if locations.warnings:
+        parts.append(element("ul", *[element("li", w) for w in locations.warnings], cls="error"))
+    return parts
+
+
 def setup_page(view: View, home: Path) -> Page:
     parts: list[Html] = [
         element("h1", "Setup"),
@@ -855,6 +932,7 @@ def setup_page(view: View, home: Path) -> Page:
     if view.skipped:
         skipped: list[list[object]] = [[s.path, s.reason] for s in view.skipped]
         parts += [element("h3", "Skipped files"), table(("File", "Reason"), skipped)]
+    parts += where_section(view.locations, view.start)
     tools: list[list[object]] = [
         [tool, f"found at {found}" if (found := shutil.which(tool)) else "not found on the PATH"]
         for tool in TOOLS

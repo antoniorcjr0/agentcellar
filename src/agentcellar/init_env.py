@@ -4,7 +4,6 @@ Never uses a shell: every command is an argument list (ADR 0012). The only file 
 `sources.json`, through `add_source`.
 """
 
-import os
 import shutil
 import subprocess
 import unicodedata
@@ -21,6 +20,7 @@ from agentcellar.init_plan import (
     both_kinds_reason,
     control_character_reason,
 )
+from agentcellar.locations_fs import read_locations
 from agentcellar.models import Platform
 from agentcellar.replicate import printable
 from agentcellar.sources import (
@@ -28,7 +28,6 @@ from agentcellar.sources import (
     Source,
     SourceError,
     add_source,
-    load_sources,
     scan_source,
 )
 
@@ -53,18 +52,6 @@ MCP_FORMS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
-def candidate_folders(user_home: Path, cwd: Path) -> list[tuple[Path, bool]]:
-    """The four places init looks, in order, with whether each is under the current directory."""
-    codex_home = os.environ.get("CODEX_HOME")
-    codex = Path(codex_home) if codex_home else user_home / ".codex"
-    return [
-        (user_home / ".claude" / "agents", False),
-        (codex / "agents", False),
-        (cwd / ".claude" / "agents", True),
-        (cwd / ".codex" / "agents", True),
-    ]
-
-
 def _kinds(folder: Path) -> set[Platform]:
     return {
         platform
@@ -75,28 +62,26 @@ def _kinds(folder: Path) -> set[Platform]:
 
 def find_folders(
     home: Path, user_home: Path, cwd: Path
-) -> tuple[list[Folder], list[tuple[str, bool]], list[NotOffered]]:
-    # `load_sources` creates the home, and a dry run must change nothing.
-    registered = {s.path for s in load_sources(home)} if home.exists() else set()
+) -> tuple[list[Folder], list[tuple[str, str, bool]], list[NotOffered]]:
+    """The existing places of the locations model that hold agents (ADR 0014)."""
     offered: list[Folder] = []
-    already: list[tuple[str, bool]] = []
+    already: list[tuple[str, str, bool]] = []
     refused: list[NotOffered] = []
-    seen: set[Path] = set()
-    for candidate, under_cwd in candidate_folders(user_home, cwd):
-        try:
-            folder = candidate.resolve()
-            if folder in seen or not folder.is_dir():
-                continue
-            seen.add(folder)
-            kinds = _kinds(folder)
-        except OSError as exc:
-            refused.append(NotOffered(str(candidate), f"cannot read the folder: {exc.strerror}"))
+    for place in read_locations(home, user_home, cwd).places:
+        if not place.is_dir:
             continue
-        path = str(folder)
+        path = place.path
+        try:
+            kinds = _kinds(Path(path))
+        except OSError as exc:
+            refused.append(NotOffered(path, f"cannot read the folder: {exc.strerror}"))
+            continue
+        if place.count:
+            kinds.add(place.tool)
         if not kinds:
             continue
-        if path in registered:
-            already.append((path, under_cwd))
+        if place.registered:
+            already.append((path, place.reason, place.inferred))
         elif any(unicodedata.category(c) == "Cc" for c in path):
             refused.append(NotOffered(path, control_character_reason()))
         elif len(kinds) > 1:
@@ -104,7 +89,9 @@ def find_folders(
         else:
             (platform,) = kinds
             agents, skipped = scan_source(Source(path, platform))
-            offered.append(Folder(path, platform, len(agents), len(skipped), under_cwd))
+            offered.append(
+                Folder(path, platform, len(agents), len(skipped), place.reason, place.inferred)
+            )
     return offered, already, refused
 
 
@@ -157,7 +144,7 @@ def discover(
 ) -> Findings:
     """Read-only: the folders, the tools and whether the program being run is the one on PATH."""
     folders: list[Folder] = []
-    registered: list[tuple[str, bool]] = []
+    registered: list[tuple[str, str, bool]] = []
     refused: list[NotOffered] = []
     if not skip_sources:
         folders, registered, refused = find_folders(home, user_home, cwd)

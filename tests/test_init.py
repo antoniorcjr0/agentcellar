@@ -214,7 +214,7 @@ def test_a_registered_folder_under_the_current_directory_keeps_its_label(world):
     folder = make_folder(world.cwd / ".claude" / "agents", {"a.md": claude_text("a")})
     world.env.run("sources", "add", str(folder))
     _, out, _ = world.run("--dry-run", "--skip-mcp")
-    assert "(current directory): already registered" in out
+    assert "(project, current directory): already registered" in out
 
 
 def test_unreadable_folder_not_offered(world, monkeypatch):
@@ -241,7 +241,61 @@ def test_init_labels_the_current_directory_and_dedupes(world, monkeypatch):
     _, out, _ = world.run("--dry-run", "--skip-mcp")
     found = [line for line in out.splitlines() if line.startswith("  folder ")]
     assert len(found) == 2  # the symlinked Codex folder is listed once, plus the one under cwd
-    assert "(current directory)" in out
+    assert "(project, current directory)" in out
+
+
+# -- ADR 0014: the locations model ----------------------------------------------------------------
+
+
+def test_init_honours_codex_home_and_claude_config_dir(world, monkeypatch):
+    codex = make_folder(world.env.root / "orca" / "agents", {"c.toml": codex_text("c")})
+    claude = make_folder(world.env.root / "second" / "agents", {"a.md": claude_text("a")})
+    monkeypatch.setenv("CODEX_HOME", str(codex.parent))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude.parent))
+    code, out, _ = world.run("--dry-run", "--skip-mcp")
+    assert code == 0
+    assert f"folder {codex} (env override): codex, 1 agent" in out
+    assert f"folder {claude} (env override) (inferred): claude, 1 agent" in out
+
+
+def test_init_offers_a_claude_folder_above_the_current_directory_with_its_reason(world):
+    make_folder(world.env.root / "repo" / ".git", {})
+    folder = make_folder(world.env.root / "repo" / ".claude" / "agents", {"a.md": claude_text("a")})
+    nested = make_folder(world.env.root / "repo" / "pkg" / "deep", {})
+    world.monkeypatch.chdir(nested)
+    code, out, _ = world.run("--dry-run", "--skip-mcp")
+    assert code == 0 and f"folder {folder} (ancestor): claude, 1 agent" in out
+    assert "(inferred)" not in out
+
+
+def test_init_shows_a_codex_ancestor_as_inferred(world):
+    make_folder(world.env.root / "repo" / ".git", {})
+    folder = make_folder(world.env.root / "repo" / ".codex" / "agents", {"c.toml": codex_text("c")})
+    world.monkeypatch.chdir(make_folder(world.env.root / "repo" / "pkg", {}))
+    code, out, _ = world.run("--dry-run", "--skip-mcp")
+    assert code == 0 and f"folder {folder} (ancestor) (inferred): codex, 1 agent" in out
+
+
+def test_init_does_not_look_above_the_repository_root(world):
+    make_folder(world.env.root / ".claude" / "agents", {"a.md": claude_text("a")})
+    make_folder(world.env.root / "repo" / ".git", {})
+    world.monkeypatch.chdir(make_folder(world.env.root / "repo" / "pkg", {}))
+    _, out, _ = world.run("--dry-run", "--skip-mcp")
+    assert "nothing to do" in out
+
+
+def test_init_counts_agents_in_subfolders_and_registers_such_a_folder(world):
+    folder = claude_folder(world, {"a.md": claude_text("a")})
+    make_folder(folder / "team", {"b.md": claude_text("b")})
+    code, out, _ = world.run("--yes", "--skip-mcp")
+    assert code == 0 and "2 agents, 0 skipped" in out
+    assert registered(world) == [{"path": str(folder), "platform": "claude"}]
+
+
+def test_init_offers_a_claude_folder_that_only_has_subfolders(world):
+    folder = make_folder(world.env.home / ".claude" / "agents" / "team", {"b.md": claude_text("b")})
+    _, out, _ = world.run("--dry-run", "--skip-mcp")
+    assert f"folder {folder.parent} (user): claude, 1 agent" in out
 
 
 # -- R3: MCP registration -----------------------------------------------------------------------

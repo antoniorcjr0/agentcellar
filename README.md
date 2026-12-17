@@ -120,6 +120,17 @@ export AGENTCELLAR_HOME=/tmp/av-home
 agentcellar sources add /tmp/my-agents
 ```
 
+## Where AgentCellar looks
+
+Both tools can keep agents in several places. `agentcellar where` lists every one for this machine and this directory: why it is considered (`user`, `project`, `ancestor` or `env override`), whether it exists, how many agents it holds, and whether it is a registered source. It reads only, and `--json` prints the same.
+
+- **Claude Code:** `~/.claude/agents` (or `$CLAUDE_CONFIG_DIR/agents`, which is inferred), and `.claude/agents` from the current directory up to the repository root. Folders are read with their subfolders. When the same name sits in more than one place, `list`, `status` and the web page mark the copy Claude Code would use and the others `shadowed by <path>`.
+- **Codex:** `~/.codex/agents` (or `$CODEX_HOME/agents`) and `.codex/agents` in the current directory. Codex folders above the current directory are listed as `(inferred)`, subfolders are not read, and no winner is claimed: the Codex documentation does not say.
+- **Not read:** managed settings, the `--agents` flag and plugin agents.
+- **Two homes:** `where` warns when `CODEX_HOME` or `CLAUDE_CONFIG_DIR` is set and the default folder also exists.
+
+See [ADR 0014](docs/decisions/0014-where-the-tools-look-for-agents.md) (Proposed) and [the reference](docs/reference.md).
+
 ## Use it from Claude Code or Codex
 
 `agentcellar serve` is an MCP server on stdio. Three tools only read (`find_agent`, `get_agent`, `list_agents`). Two plan and apply a replication, and the apply step is meant to run only after you saw the plan. See [the reference](docs/reference.md#mcp-server) for the exact limits of that safeguard.

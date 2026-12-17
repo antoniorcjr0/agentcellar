@@ -132,8 +132,54 @@ def load_agents(home: Path, platform: Platform | None = None, source: str | None
     return Loaded(nothing_registered, agents, skipped)
 
 
+MAX_DEPTH = 32  # ADR 0014 D6: deeper subtrees are skipped with a reason
+
+
+def _inside(target: Path, root: Path) -> bool:
+    return target == root or root in target.parents
+
+
+def _claude_files(root: Path, skipped: list[Skipped]) -> list[Path]:
+    """The `.md` files below `root`, recursively. A link is followed only when its target stays
+    inside `root`; loops, outside links and a tree deeper than MAX_DEPTH become skip records."""
+    real_root = root.resolve()
+    seen = {real_root}
+    files: list[Path] = []
+    pending = [(root, 0)]
+    while pending:
+        folder, depth = pending.pop()
+        try:
+            entries = sorted(folder.iterdir())
+        except OSError as exc:
+            skipped.append(Skipped(str(folder), f"cannot read the folder: {exc.strerror or exc}"))
+            continue
+        for entry in entries:
+            try:
+                target = entry.resolve()
+            except (OSError, RuntimeError):
+                skipped.append(Skipped(str(entry), "loop"))
+                continue
+            if entry.is_symlink() and not _inside(target, real_root):
+                skipped.append(Skipped(str(entry), "outside the folder"))
+            elif entry.is_dir():
+                if target in seen:
+                    skipped.append(Skipped(str(entry), "loop"))
+                elif depth + 1 > MAX_DEPTH:
+                    skipped.append(Skipped(str(entry), "too deep"))
+                else:
+                    seen.add(target)
+                    pending.append((entry, depth + 1))
+            elif entry.suffix == ".md" and entry.is_file():
+                files.append(entry)
+    return sorted(files, key=lambda p: p.relative_to(root).as_posix())
+
+
 def scan_source(source: Source) -> tuple[list[Agent], list[Skipped]]:
-    """Read the top-level agent files of one source. Bad files become skip records."""
+    """Read the agent files of one source. Bad files become skip records.
+
+    A Claude folder is read recursively, like Claude Code does. A Codex folder is read at its top
+    level only: the Codex documentation does not say, so that rule is inferred (ADR 0014).
+    """
     suffix, reader = READERS[source.platform]
     directory = Path(source.path)
     if not directory.is_dir():
@@ -141,7 +187,10 @@ def scan_source(source: Source) -> tuple[list[Agent], list[Skipped]]:
     agents: list[Agent] = []
     skipped: list[Skipped] = []
     try:
-        files = sorted(p for p in directory.iterdir() if p.suffix == suffix and p.is_file())
+        if source.platform == "claude":
+            files = _claude_files(directory, skipped)
+        else:
+            files = sorted(p for p in directory.iterdir() if p.suffix == suffix and p.is_file())
     except OSError as exc:
         return [], [Skipped(source.path, f"cannot read the folder: {exc.strerror or exc}")]
     for file in files:

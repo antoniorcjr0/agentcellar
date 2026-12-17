@@ -38,6 +38,8 @@ def env(tmp_path, monkeypatch, capsys) -> Env:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("AGENTCELLAR_HOME", str(cellar))
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     return Env(root, home, cellar, capsys)
 
 

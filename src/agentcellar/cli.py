@@ -33,7 +33,9 @@ from agentcellar.init_plan import (
     render_plan,
     render_summary,
 )
-from agentcellar.listing import Listing, build_listing, summary_counts
+from agentcellar.listing import Listing, build_listing, copy_notes, summary_counts
+from agentcellar.locations import NOT_READ_TEXT, claude_order, where_data, where_text
+from agentcellar.locations_fs import read_locations
 from agentcellar.models import PLATFORMS, Platform, Skipped
 from agentcellar.replica_files import apply_plan, make_plan, read_manifest
 from agentcellar.replicate import (
@@ -61,6 +63,7 @@ FIND_COLUMNS = ("RANK", "NAME", "PLATFORMS", "DESCRIPTION", "SOURCES", "CELLAR")
 HISTORY_COLUMNS = ("VERSION", "TIME", "REASON", "SHA256")
 STATUS_COLUMNS = ("PLATFORM", "NAME", "VERSION", "SOURCE")
 UNCELLARED_COLUMNS = ("PLATFORM", "NAME", "PATH")
+NOTE_COLUMN = "NOTE"
 UNPAIRED_COLUMNS = ("PLATFORM", "NAME", "HINT")
 CONFIRMATION = "Write these files? Type y to confirm: "
 
@@ -127,6 +130,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("status", help="compare the cellar with the registered sources")
 
+    place = commands.add_parser("where", help="show where Claude Code and Codex look for agents")
+    place.add_argument("--json", action="store_true", dest="as_json")
+
     replicator = commands.add_parser(
         "replicate", help="translate an agent to the other platform, after you confirm a plan"
     )
@@ -178,7 +184,7 @@ def format_table(listing: Listing) -> str:
                 shorten(r.agent.description),
                 printable(r.agent.source_path),
                 cellar_label(r.in_cellar, r.source_differs),
-                "duplicate name" if r.duplicate_name else "",
+                "; ".join((["duplicate name"] if r.duplicate_name else []) + list(r.notes)),
             )
             for r in listing.rows
         ]
@@ -196,6 +202,7 @@ def format_json(listing: Listing) -> str:
                 "duplicate_name": r.duplicate_name,
                 "in_cellar": r.in_cellar,
                 "source_differs": r.source_differs,
+                **({"notes": list(r.notes)} if r.notes else {}),
             }
             for r in listing.rows
         ],
@@ -264,6 +271,11 @@ def print_warnings(skipped: Sequence[Skipped]) -> None:
         print(f"warning: {printable(item.path)}: {printable(item.reason)}", file=sys.stderr)
 
 
+def claude_folders() -> tuple[str, ...]:
+    """The Claude folders of the model for the current directory, in Claude Code's order."""
+    return claude_order(read_locations(agentcellar_home(), Path.home(), Path.cwd()))
+
+
 def run_list(args: argparse.Namespace) -> int:
     with opened_cellar() as store:
         loaded = load_agents(agentcellar_home(), args.platform, args.source)
@@ -271,7 +283,10 @@ def run_list(args: argparse.Namespace) -> int:
             loaded.agents, read_cellar(store), args.platform, args.source is not None
         )
     listing = build_listing(
-        resolution.agents, [*loaded.skipped, *resolution.skipped], resolution.state
+        resolution.agents,
+        [*loaded.skipped, *resolution.skipped],
+        resolution.state,
+        claude_folders(),
     )
     if args.as_json:
         sys.stdout.write(format_json(listing))
@@ -282,6 +297,7 @@ def run_list(args: argparse.Namespace) -> int:
     elif loaded.nothing_registered:
         print("no sources registered")
     print(format_summary(listing))
+    print(NOT_READ_TEXT)
     for item in listing.skipped:
         print(f"warning: {printable(item.path)}: {printable(item.reason)}")
     return 0
@@ -421,6 +437,7 @@ def run_status() -> int:
         except ReplicationError as exc:
             print(f"warning: {exc}", file=sys.stderr)
             manifest = []
+    folders = claude_folders()
     print_warnings(loaded.skipped)
     if not status.rows:
         print("no agents in the cellar")
@@ -440,8 +457,12 @@ def run_status() -> int:
     if status.not_in_cellar:
         print()
         print("not in the cellar:")
-        uncellared = [UNCELLARED_COLUMNS] + [
-            (a.platform, printable(a.name), printable(a.source_path)) for a in status.not_in_cellar
+        notes = copy_notes(loaded.agents, folders)
+        header = UNCELLARED_COLUMNS + ((NOTE_COLUMN,) if notes else ())
+        uncellared = [header] + [
+            (a.platform, printable(a.name), printable(a.source_path))
+            + (("; ".join(notes.get(a.source_path, ())),) if notes else ())
+            for a in status.not_in_cellar
         ]
         print(format_rows(uncellared))
     lonely = unpaired(resolved, manifest, lambda path: Path(path).exists())
@@ -458,6 +479,16 @@ def run_status() -> int:
             for platform, name in lonely
         ]
         print(format_rows(hints))
+    print(NOT_READ_TEXT)
+    return 0
+
+
+def run_where(args: argparse.Namespace) -> int:
+    locations = read_locations(agentcellar_home(), Path.home(), Path.cwd())
+    if args.as_json:
+        sys.stdout.write(json.dumps(where_data(locations), indent=2, ensure_ascii=False) + "\n")
+    else:
+        print(where_text(locations), end="")
     return 0
 
 
@@ -523,6 +554,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_restore(args)
         if args.command == "status":
             return run_status()
+        if args.command == "where":
+            return run_where(args)
         if args.command == "replicate":
             return run_replicate(args)
         if args.command == "serve":

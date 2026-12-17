@@ -1,0 +1,61 @@
+{
+  "env": {
+    "CLAUDE_CONFIG_DIR": "<ROOT>/accounts/second",
+    "CODEX_HOME": "<ROOT>/orca"
+  },
+  "places": [
+    {
+      "tool": "claude",
+      "path": "<ROOT>/accounts/second/agents",
+      "reason": "env override",
+      "inferred": true,
+      "exists": true,
+      "is_dir": true,
+      "count": 1,
+      "registered": false,
+      "warnings": []
+    },
+    {
+      "tool": "claude",
+      "path": "<ROOT>/work/.claude/agents",
+      "reason": "project",
+      "inferred": false,
+      "exists": false,
+      "is_dir": false,
+      "count": 0,
+      "registered": false,
+      "warnings": []
+    },
+    {
+      "tool": "codex",
+      "path": "<ROOT>/orca/agents",
+      "reason": "env override",
+      "inferred": false,
+      "exists": true,
+      "is_dir": true,
+      "count": 1,
+      "registered": false,
+      "warnings": []
+    },
+    {
+      "tool": "codex",
+      "path": "<ROOT>/work/.codex/agents",
+      "reason": "project",
+      "inferred": false,
+      "exists": false,
+      "is_dir": false,
+      "count": 0,
+      "registered": false,
+      "warnings": []
+    }
+  ],
+  "warnings": [
+    "two Claude Code homes: CLAUDE_CONFIG_DIR is set to <ROOT>/accounts/second and <HOME>/.claude also exists. Only <ROOT>/accounts/second/agents is looked at here; <HOME>/.claude is not read",
+    "two Codex homes: CODEX_HOME is set to <ROOT>/orca and <HOME>/.codex also exists. Only <ROOT>/orca/agents is looked at here; <HOME>/.codex is not read"
+  ],
+  "not_read": [
+    "managed settings",
+    "--agents",
+    "plugins"
+  ]
+}

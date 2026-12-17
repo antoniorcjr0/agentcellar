@@ -1218,7 +1218,7 @@ def test_setup_without_sources(env, monkeypatch, tmp_path):
         "<code>agentcellar init --dry-run</code>" in body
         and "<code>agentcellar init</code>" in body
     )
-    assert {tuple(r) for r in cells(body) if r[0] in ("claude", "codex")} == {
+    assert {tuple(r) for r in cells(body) if r[0] in ("claude", "codex") and len(r) == 2} == {
         ("claude", "not found on the PATH"),
         ("codex", "not found on the PATH"),
     }
@@ -1243,6 +1243,7 @@ def test_setup_never_runs_a_program(env, world, monkeypatch, tmp_path):
     assert f"found at {bin_dir / 'claude'}" in body and f"found at {bin_dir / 'codex'}" in body
     for target in all_targets(env):
         get(target, env.cellar)
+    assert env.run("where")[0] == 0 and env.run("where", "--json")[0] == 0
     assert not marker.exists()
 
 
@@ -1397,3 +1398,78 @@ def test_500_agents_list_status_and_preview_under_one_second(env, live):
         assert status == 200 and body, target
     print("\n500 agents: " + ", ".join(f"{k} {v:.3f} s" for k, v in timings.items()))
     assert all(timings[k] < 1 for k in ("list", "status", "preview")), timings
+
+
+# -- where the tools look (ADR 0014) --------------------------------------------------------
+
+
+def places_rows(body: str) -> list[list[str]]:
+    return [r for r in cells(body) if len(r) == 7 and r[0] in ("claude", "codex")]
+
+
+def test_setup_shows_the_places_of_a_typical_machine(env, monkeypatch):
+    make_folder(env.home / ".claude" / "agents", {"a.md": claude_text("a")})
+    work = make_folder(env.root / "work", {})
+    monkeypatch.chdir(work)
+    _, body = get("/setup", env.cellar)
+    rows = places_rows(body)
+    assert ["claude", str(env.home / ".claude" / "agents"), "(user)", "yes", "1", "no", ""] in rows
+    assert [r[2] for r in rows if r[0] == "codex"] == ["(user)", "(project, current directory)"]
+    assert str(work) in body and "not read: managed settings, --agents, plugins" in body
+    assert "which copy wins, is not documented" in body
+
+
+def test_setup_shows_an_override_with_the_two_homes_warning(env, monkeypatch):
+    make_folder(env.home / ".codex", {})
+    orca = make_folder(env.root / "orca" / "agents", {"c.toml": codex_text("c")})
+    monkeypatch.setenv("CODEX_HOME", str(orca.parent))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "")
+    monkeypatch.chdir(make_folder(env.root / "work", {}))
+    _, body = get("/setup", env.cellar)
+    assert [r[2] for r in places_rows(body) if r[1] == str(orca)] == ["(env override)"]
+    assert "two Codex homes" in body and "empty, ignored" in body
+
+
+def test_setup_marks_an_ancestor_as_inferred_and_an_empty_machine_is_plain(env, monkeypatch):
+    make_folder(env.root / "repo" / ".git", {})
+    monkeypatch.chdir(make_folder(env.root / "repo" / "pkg", {}))
+    _, body = get("/setup", env.cellar)
+    assert any(r[2] == "(ancestor) (inferred)" and r[3] == "not found" for r in places_rows(body))
+
+
+def shadow_world(env, monkeypatch):
+    project = make_folder(env.root / "work" / ".claude" / "agents", {"dup.md": claude_text("dup")})
+    user = make_folder(env.home / ".claude" / "agents", {"dup.md": claude_text("dup")})
+    monkeypatch.chdir(env.root / "work")
+    assert env.run("sources", "add", str(project))[0] == 0
+    assert env.run("sources", "add", str(user))[0] == 0
+    return project, user
+
+
+def test_list_and_agent_page_show_which_copy_wins(env, monkeypatch):
+    project, user = shadow_world(env, monkeypatch)
+    _, body = get("/", env.cellar)
+    assert f"shadowed by {project / 'dup.md'}" in body and "used by Claude Code" in body
+    _, page = get("/agent/claude/dup", env.cellar)
+    copy_rows = [
+        r for r in cells(page) if r and r[0] in (str(project / "dup.md"), str(user / "dup.md"))
+    ]
+    assert [str(project / "dup.md"), "used by Claude Code"] in copy_rows
+    assert [str(user / "dup.md"), f"shadowed by {project / 'dup.md'}"] in copy_rows
+
+
+def test_the_pages_with_shadowed_copies_write_nothing(env, monkeypatch):
+    shadow_world(env, monkeypatch)
+    before = snapshot(env.root)
+    for target in all_targets(env) + ["/setup", "/agent/claude/dup"]:
+        assert get(target, env.cellar)[0] == 200
+    assert snapshot(env.root) == before
+
+
+def test_a_codex_duplicate_claims_no_winner_on_the_page(env, monkeypatch):
+    one = make_folder(env.root / "c1", {"x.toml": codex_text("twin")})
+    two = make_folder(env.root / "c2", {"x.toml": codex_text("twin")})
+    assert env.run("sources", "add", str(one))[0] == 0
+    assert env.run("sources", "add", str(two))[0] == 0
+    _, body = get("/", env.cellar)
+    assert "precedence is not documented (inferred)" in body and "shadowed" not in body

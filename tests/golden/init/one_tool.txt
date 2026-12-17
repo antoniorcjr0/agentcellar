@@ -1,5 +1,5 @@
 Found
-  folder <ROOT>/cwd/.codex/agents (current directory): codex, 1 agent, 0 skipped
+  folder <ROOT>/cwd/.codex/agents (project, current directory): codex, 1 agent, 0 skipped
   tool claude: not found
   tool codex: found at <ROOT>/bin/codex, agentcellar is not registered
 

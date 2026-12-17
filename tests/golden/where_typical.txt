@@ -1,0 +1,13 @@
+Environment
+  CLAUDE_CONFIG_DIR: not set
+  CODEX_HOME: not set
+Claude Code
+  <HOME>/.claude/agents (user): 2 agents, not registered
+  <ROOT>/work/app/.claude/agents (project, current directory): 1 agent, registered
+  <ROOT>/work/.claude/agents (ancestor): 1 agent, not registered
+Codex
+  <HOME>/.codex/agents (user): 1 agent, not registered
+  <ROOT>/work/app/.codex/agents (project, current directory): not found
+  <ROOT>/work/.codex/agents (ancestor) (inferred): not found
+  note: whether Codex reads folders above the current directory or subfolders of an agents folder, and which copy wins, is not documented: those rules are shown as inferred
+not read: managed settings, --agents, plugins

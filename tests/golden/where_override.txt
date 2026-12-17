@@ -1,0 +1,14 @@
+Environment
+  CLAUDE_CONFIG_DIR: <ROOT>/accounts/second
+  CODEX_HOME: <ROOT>/orca
+Claude Code
+  <ROOT>/accounts/second/agents (env override) (inferred): 1 agent, not registered
+  <ROOT>/work/.claude/agents (project, current directory): not found
+Codex
+  <ROOT>/orca/agents (env override): 1 agent, not registered
+  <ROOT>/work/.codex/agents (project, current directory): not found
+  note: whether Codex reads folders above the current directory or subfolders of an agents folder, and which copy wins, is not documented: those rules are shown as inferred
+Warnings
+  two Claude Code homes: CLAUDE_CONFIG_DIR is set to <ROOT>/accounts/second and <HOME>/.claude also exists. Only <ROOT>/accounts/second/agents is looked at here; <HOME>/.claude is not read
+  two Codex homes: CODEX_HOME is set to <ROOT>/orca and <HOME>/.codex also exists. Only <ROOT>/orca/agents is looked at here; <HOME>/.codex is not read
+not read: managed settings, --agents, plugins

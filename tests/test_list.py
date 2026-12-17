@@ -235,7 +235,10 @@ def test_duplicate_names_are_listed_and_flagged(env):
 def test_no_sources_registered(env):
     code, out, err = env.run("list")
     assert code == 0
-    assert out == "no sources registered\nclaude: 0, codex: 0, skipped: 0\n"
+    assert out == (
+        "no sources registered\nclaude: 0, codex: 0, skipped: 0\n"
+        "not read: managed settings, --agents, plugins\n"
+    )
     assert json.loads(env.run("list", "--json")[1])["agents"] == []
 
 

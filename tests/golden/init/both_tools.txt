@@ -1,6 +1,6 @@
 Found
-  folder <HOME>/.claude/agents: claude, 2 agents, 1 skipped
-  folder <HOME>/.codex/agents: codex, 1 agent, 0 skipped
+  folder <HOME>/.claude/agents (user): claude, 2 agents, 1 skipped
+  folder <HOME>/.codex/agents (user): codex, 1 agent, 0 skipped
   tool claude: found at <ROOT>/bin/claude, agentcellar is not registered
   tool codex: found at <ROOT>/bin/codex, agentcellar is not registered
 
