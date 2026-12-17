@@ -245,7 +245,11 @@ def _relations(raws: list[_Raw]) -> list[Occurrence]:
 
 def _safe(text: str) -> str:
     """A path can hold bytes that are not UTF-8; show them as an escape instead of failing."""
-    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+    try:
+        raw = text.encode("utf-8", "surrogateescape")  # a non-UTF-8 byte comes back as itself
+    except UnicodeEncodeError:
+        raw = text.encode("utf-8", "backslashreplace")
+    return raw.decode("utf-8", "backslashreplace")
 
 
 def _shown(text: str) -> str:
@@ -319,7 +323,8 @@ def scan_text(found: AgentMap) -> str:
 
 def scan_data(found: AgentMap) -> dict[str, Any]:
     def member(o: Occurrence, with_hash: bool) -> dict[str, Any]:
-        entry: dict[str, Any] = {"path": _safe(o.path), "scope": o.scope, "project": o.project}
+        project = None if o.project is None else _safe(o.project)
+        entry: dict[str, Any] = {"path": _safe(o.path), "scope": o.scope, "project": project}
         if with_hash:
             entry["sha256"] = o.content_hash
         return entry

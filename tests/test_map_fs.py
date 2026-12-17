@@ -110,6 +110,9 @@ def test_depth_limit_reports_stop(tmp_path):
     assert any(w.startswith("stopped at depth 2") for w in shallow.warnings)
     deep = walk([root], max_depth=6)
     assert len(deep.folders) == 1 and deep.warnings == []
+    agents_folder(root / "repo")  # depth counts to the .claude folder: repo/.claude is depth 2
+    assert not any(f.path.startswith(str(root / "repo")) for f in walk([root], max_depth=1).folders)
+    assert any(f.path.startswith(str(root / "repo")) for f in walk([root], max_depth=2).folders)
 
 
 def test_directory_cap_reports_stop(tmp_path):

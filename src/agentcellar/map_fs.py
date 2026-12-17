@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agentcellar.agent_map import Folder, ProjectRef, UserFolder
-from agentcellar.locations import TOOL_FOLDERS, personal_agents_folder, personal_home
+from agentcellar.locations import TOOL_FOLDERS, personal_agents_folder
 from agentcellar.models import Agent, Platform, Skipped
 from agentcellar.sources import Source, scan_source
 
@@ -52,15 +52,12 @@ def default_roots(user_home: Path, cwd: Path) -> list[Path]:
 
 
 def user_folders(environ: Mapping[str, str], user_home: str) -> list[UserFolder]:
-    """The user folders of both tools. A default folder that a variable moved away from counts
-    too when it exists: it is a user folder, never a project (ADR 0017 D3)."""
+    """The user folder of each tool, where the tool looks (ADR 0017 D3). A default folder that
+    a variable moved away from is not listed: the tool does not look there."""
     result: list[UserFolder] = []
     for platform in TOOL_FOLDERS:
         folder, variable = personal_agents_folder(platform, environ, user_home)
         result.append(UserFolder(platform, folder, variable))
-        fallback = str(Path(personal_home(platform, {}, user_home)[0]) / "agents")
-        if variable is not None and fallback != folder and Path(fallback).is_dir():
-            result.append(UserFolder(platform, fallback, None))
     return result
 
 

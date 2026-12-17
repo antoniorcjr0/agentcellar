@@ -211,3 +211,33 @@ def test_the_map_modules_do_not_import_subprocess():
     for name in ("agent_map.py", "map_fs.py"):
         text = (src / name).read_text(encoding="utf-8")
         assert "subprocess" not in text and "os.system" not in text and "Popen" not in text
+
+
+def test_scan_hostile_folder_names_exit_0_in_text_and_json(env):
+    root = env.root / "work"
+    names = (b"with space", b"line\nbreak", b"-dash", b"bad\xffbyte")
+    for index, name in enumerate(names):
+        folder = os.path.join(os.fsencode(root), name, b".claude", b"agents")
+        os.makedirs(folder)
+        for file_name, description in (("a.md", "Same."), ("b.md", f"Differs {index}.")):
+            text = claude_text(file_name[0], description)
+            Path(os.fsdecode(folder), file_name).write_text(text, encoding="utf-8")
+    code, out, err = env.run("scan", str(root))
+    assert (code, err) == (0, "")
+    assert "bad\\xffbyte" in out and "\\udc" not in out and "line break" in out
+    assert "identical: claude a (4 copies)" in out and "divergent: claude b (4 copies)" in out
+    code, raw, err = env.run("scan", str(root), "--json")
+    assert (code, err) == (0, "")
+    assert "udc" not in raw  # the JSON itself escapes a backslash, so look at the parsed value
+    for key in ("identical", "divergent"):
+        copies = json.loads(raw)["relations"][key][0]["copies"]
+        assert any("bad\\xffbyte" in c["path"] and "bad\\xffbyte" in c["project"] for c in copies)
+
+
+def test_scan_ignores_the_default_folder_a_variable_moved_away_from(env, monkeypatch):
+    agents(env.home, {"old.toml": codex_text("old")}, ".codex")
+    moved = make_folder(env.root / "moved", {})
+    monkeypatch.setenv("CODEX_HOME", str(moved))
+    _, out, _ = env.run("scan", str(empty(env)))
+    assert f"Codex {moved}/agents (CODEX_HOME): 0 agents\n" in out
+    assert ".codex/agents" not in out
