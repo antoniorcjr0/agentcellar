@@ -403,6 +403,7 @@ TASK_CLAUDE = Caps("haiku", MAX_RUNS, 300)
 TASK_CODEX = Caps("default", MAX_RUNS, 300, "low")
 TASK_TOOLS = {"claude": TASK_CLAUDE, "codex": TASK_CODEX}
 COMMAND_TIMEOUT = 60
+CLAUDE_BG_WAIT = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
 CLAUDE_READ_ONLY = "Read,Grep,Glob"
 AGENT_SUFFIX = {"claude": ".md", "codex": ".toml"}
 TASK_LIMITATIONS = {
@@ -412,9 +413,9 @@ TASK_LIMITATIONS = {
         "any action it is able to"
     ),
     "codex": (
-        "the real agent file runs in a trusted temporary project with a temporary CODEX_HOME; "
-        "no spawn event is read, so the answer is the last message of the session; a tool that "
-        "is allowed can run any action it is able to"
+        "the real agent file runs in a trusted temporary project with a temporary CODEX_HOME "
+        "in the cache folder; no spawn event is read, so the answer is the last message of the "
+        "session; a tool that is allowed can run any action it is able to"
     ),
 }
 
@@ -432,7 +433,9 @@ class Seen:
 
 
 def claude_final(seen: Seen, lines: Iterable[str]) -> str | None:
-    """The `result` of a `stream-json` run, None when it is an error or the stream has none."""
+    """The last `result` of a `stream-json` run, None when it is an error or the stream has none.
+    A background subagent makes the first `result` a "still running" note; the answer is last."""
+    final = None
     for line in lines:
         try:
             event = json.loads(line)
@@ -442,10 +445,10 @@ def claude_final(seen: Seen, lines: Iterable[str]) -> str | None:
             continue
         if event.get("type") == "result":
             result = event.get("result")
-            if event.get("is_error") or not isinstance(result, str):
-                return None
-            seen.add(f"result: {result}")
-            return result
+            final = None if event.get("is_error") or not isinstance(result, str) else result
+            if final is not None:
+                seen.add(f"result: {final}")
+            continue
         message = event.get("message")
         blocks = message.get("content") if isinstance(message, dict) else None
         for block in blocks if isinstance(blocks, list) else []:
@@ -455,7 +458,7 @@ def claude_final(seen: Seen, lines: Iterable[str]) -> str | None:
                 seen.add(f"{event.get('type')}: {block['text']}")
             elif block.get("type") == "tool_use":
                 seen.add(f"tool: {block.get('name')}")
-    return None
+    return final
 
 
 def codex_final(seen: Seen, lines: Iterable[str]) -> str | None:
@@ -582,14 +585,26 @@ class TaskJob:
     grant: tuple[str, ...]
     root: Path
     auth: Path | None
+    homes: Path | None  # Codex only: outside the temporary folder, see `codex_homes_parent`
+
+
+def codex_homes_parent() -> Path:
+    # Codex refuses to create its sandbox helper under a temporary folder, and then a read-only
+    # run cannot read any file (seen with 0.171.0), so the temporary CODEX_HOME lives in the cache.
+    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "agentcellar"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
 
 
 def _trial(job: TaskJob, task: Task, number: int) -> Trial:
-    work, home = job.root / f"work-{number}", job.root / f"home-{number}"
+    work = job.root / f"work-{number}"
+    home = (job.homes or job.root) / f"home-{number}"
     try:
         copy_workspace(workspace_source(job.base, task.workspace), work)
         _place_agent(job.tool, job.agent, job.data, work)
         env = dict(os.environ)
+        if job.tool == "claude":
+            env[CLAUDE_BG_WAIT] = "0"  # wait for background subagents instead of stopping them
         if job.tool == "codex":
             assert job.auth is not None
             home.mkdir()
@@ -634,8 +649,11 @@ def run_tasks(
         raise LiveError("no Codex login found; sign in with codex first")
     version = version_of(exe)
     root = Path(tempfile.mkdtemp(prefix="agentcellar-eval-")).resolve()
+    homes = None
     try:
-        job = TaskJob(tool, exe, agent, data, base, caps, model, grant, root, auth)
+        if tool == "codex":
+            homes = Path(tempfile.mkdtemp(prefix="eval-", dir=codex_homes_parent()))
+        job = TaskJob(tool, exe, agent, data, base, caps, model, grant, root, auth, homes)
         done = []
         number = 0
         for task in tasks:
@@ -647,3 +665,5 @@ def run_tasks(
         return version, done
     finally:
         shutil.rmtree(root, ignore_errors=True)
+        if homes is not None:
+            shutil.rmtree(homes, ignore_errors=True)

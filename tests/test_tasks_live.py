@@ -41,6 +41,7 @@ if os.path.isdir(folder):
             agents[each] = hashlib.sha256(handle.read()).hexdigest()
 with open(os.environ["FAKE_LOG"], "a") as handle:
     record = {{"tool": name, "args": args, "cwd": os.getcwd(), "home": home, "agents": agents}}
+    record["bg_wait"] = os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS")
     record["link"] = os.readlink(link) if link and os.path.islink(link) else None
     record["files"] = sorted(os.listdir("."))
     handle.write(json.dumps(record) + "\\n")
@@ -61,6 +62,9 @@ if name == "claude":
     print(json.dumps({{"type": "system", "subtype": "init"}}), flush=True)
     block = {{"type": "text", "text": "reading"}}
     print(json.dumps({{"type": "assistant", "message": {{"content": [block]}}}}), flush=True)
+    if "background" in prompt:
+        note = "The agent is still running."
+        print(json.dumps({{"type": "result", "is_error": False, "result": note}}), flush=True)
     print(json.dumps({{"type": "result", "is_error": False, "result": text}}), flush=True)
 else:
     item = {{"type": "agent_message", "text": text}}
@@ -81,6 +85,8 @@ def live(env, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.log"))
     monkeypatch.setenv(eval_live.VARIABLE, "1")
     monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    cache = make_folder(tmp_path / "cache", {})
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     env.auth = make_folder(env.home / ".codex", {"auth.json": "secret-token"}) / "auth.json"
     claude = make_folder(env.root / "claude-src", {})
     shutil.copy(FIXTURE / "fact-reporter.md", claude / "fact-reporter.md")
@@ -93,9 +99,10 @@ def live(env, tmp_path, monkeypatch):
     for tool in ("claude", "codex"):
         install(env, tool, FIXTURE / "tasks.yml")
         shutil.copytree(FIXTURE / "workspace", result_folder(env.cellar, tool, NAME) / "workspace")
-    env.log, env.scratch, env.bin, env.claude_file = (
+    env.log, env.scratch, env.cache, env.bin, env.claude_file = (
         tmp_path / "calls.log",
         scratch,
+        cache,
         bin_dir,
         claude,
     )
@@ -211,7 +218,10 @@ def test_tasks_live_runs_the_real_agent_file(live):
     second = calls(live)[1]
     assert list(second["agents"]) == ["fact-reporter.toml"]
     assert second["files"] == [".codex", ".git", "notes.txt"]
-    assert second["link"] == str(live.auth) and Path(second["home"]).parent.parent == live.scratch
+    assert second["link"] == str(live.auth)
+    assert Path(second["home"]).parent.parent.parent == live.cache
+    assert not Path(second["home"]).is_relative_to(live.scratch)
+    assert list((live.cache / "agentcellar").iterdir()) == []
 
 
 def test_tasks_live_caps(live):
@@ -242,6 +252,15 @@ def test_tasks_live_timeout_kills(live, monkeypatch):
         runs = {t["id"]: t["runs"][0] for t in stored(live, tool)[0]["tasks"]}
         assert (runs["slow"]["passed"], runs["slow"]["error"]) == (False, "timeout")
         assert runs["slow"]["graders"] == [] and runs["fine"]["passed"] is True
+
+
+def test_tasks_live_claude_answer_is_the_last_result_and_waits_for_background(live):
+    own_task(live, "claude", "bg|background|      - output_contains: blue")
+    assert go(live, "claude", "--trials", "1")[0] == 0
+    assert calls(live)[0]["bg_wait"] == "0"
+    (saved,) = stored(live, "claude")
+    assert saved["tasks"][0]["passed"] == 1
+    assert "still running" in saved["tasks"][0]["runs"][0]["transcript"]
 
 
 def test_tasks_live_a_crash_is_a_failed_trial(live):
