@@ -8,7 +8,7 @@ import json
 import re
 import shlex
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from itertools import zip_longest
 from pathlib import Path
@@ -109,6 +109,8 @@ class Levels:
 
     by_name: dict[tuple[str, str], str]
     by_path: dict[tuple[str, str], str]
+    last_by_name: dict[tuple[str, str], str] = field(default_factory=dict)
+    last_by_path: dict[tuple[str, str], str] = field(default_factory=dict)
 
 
 # -- what is read ---------------------------------------------------------------------------
@@ -282,7 +284,12 @@ def rows_table(rows: list[Row], levels: Levels | None = None) -> Html:
                 + [note_mark(n) for n in r.notes]
             ),
             *(
-                [level_mark(levels.by_name[r.agent.platform, r.agent.name])]
+                [
+                    level_mark(
+                        levels.by_name[r.agent.platform, r.agent.name],
+                        levels.last_by_name.get((r.agent.platform, r.agent.name), ""),
+                    )
+                ]
                 if levels and (r.agent.platform, r.agent.name) in levels.by_name
                 else ([""] if levels else [])
             ),

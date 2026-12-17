@@ -5,6 +5,7 @@ from dataclasses import replace
 from agentcellar.agent_map import AgentMap, Occurrence
 from agentcellar.quality import NOT_REACHED, build_report
 from agentcellar.quality_view import (
+    BEYOND,
     NEVER,
     NO_ROUTING,
     NO_TASKS,
@@ -110,7 +111,7 @@ def test_l2_reached_shows_tool_model_date_and_counts():
     _, q = quality([agent()], {("claude", "reviewer"): [routing()]})
     assert q.level == "L2" and q.last == "2026-12-01"
     rung = q.ladder.rungs[2]
-    assert rung.state == "reached" and "claude haiku 2026-12-01" in rung.detail
+    assert rung.state == "reached" and "claude 1.0, model haiku, 2026-12-01" in rung.detail
     assert "5 positive and 5 negative prompts" in rung.detail
     assert (q.ladder.current, q.ladder.next) == ("L2", "L3")
     assert q.ladder.rungs[3].reason == NO_TASKS
@@ -124,7 +125,10 @@ def test_l2_stale_is_not_claimed():
     _, q = quality([agent()], {("claude", "reviewer"): [old]})
     assert q.level == "L1" and q.stale and q.last == "2026-12-01"
     assert q.ladder.rungs[2].state == "stale"
-    assert "changed since the routing result of claude haiku 2026-12-01" in q.ladder.rungs[2].reason
+    assert (
+        "changed since the routing result of claude 1.0, model haiku, 2026-12-01"
+        in q.ladder.rungs[2].reason
+    )
     assert q.ladder.next == "L2" and q.l2[0].stale
 
 
@@ -148,7 +152,7 @@ def test_l3_reached_while_l2_is_not_measured():
     assert q.level == "L3"
     assert states(q)["L2"] == "not measured" and states(q)["L3"] == "reached"
     assert (q.ladder.current, q.ladder.next) == ("L3", "L4")
-    assert q.ladder.rungs[4].reason == "not measured by this version"
+    assert q.ladder.rungs[4].reason == BEYOND
     task = q.l3[0].tasks[0]
     assert (task.rate, task.at_k, task.hat_k, task.excerpt) == ("1.00", True, True, "first words")
 

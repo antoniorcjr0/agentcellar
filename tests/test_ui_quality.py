@@ -1,7 +1,6 @@
 """The Quality pages and panel (ADR 0023): every state over a temporary home, through `ui.route`."""
 
 import hashlib
-import json
 import os
 import re
 import subprocess
@@ -17,13 +16,13 @@ from agentcellar.eval_files import result_folder, write_result
 from agentcellar.routing import LiveRun, PromptRun
 from agentcellar.routing import result_record as routing_record
 from agentcellar.tasks import Grader, Task, TaskRun, Trial, result_record
+from agentcellar.ui_html import agent_url
 from conftest import claude_text, make_folder, snapshot
-from test_ui import cells, crawl, get
+from test_ui import HOSTILE_NAME, cells, crawl, fetch, get, live  # noqa: F401
 
 BODY = "Review the diff and report each problem with its file and line. " * 4
 WHEN = " Use when a change needs a second look."
 DATE = "2026-12-01"
-HOSTILE = "<script>alert(1)</script>"
 
 
 @dataclass
@@ -41,8 +40,8 @@ class QWorld:
             )
             for n in range(5)
         ) + tuple(PromptRun(f"q{n}", "none", "none", "correct") for n in range(5))
-        live = LiveRun("claude", "9.9.9", "haiku", (name,), runs, 10, "0" * 64, "a limit")
-        record = routing_record(live, name, sha or self.sha(name), date)
+        run = LiveRun("claude", "9.9.9", "haiku", (name,), runs, 10, "0" * 64, "a limit")
+        record = routing_record(run, name, sha or self.sha(name), date)
         return write_result(self.env.cellar, "claude", name, date, record)
 
     def tasks(self, name: str, *, sha: str | None = None, date: str = DATE, text: str = "said hi"):
@@ -168,7 +167,7 @@ def test_quality_page_sections(qw):
     assert ["Name", "Platform", "Scope", "Level", "Warnings", "Last measurement"] in rows
     names = level_names(body)
     assert names == ["warned", "good", "stale", "measured"]  # lowest level first
-    assert ["measured", "claude", "project", "[L3]", "0", DATE] in rows
+    assert ["measured", "claude", "project", f"[L3] measured {DATE}", "0", DATE] in rows
     assert 'aria-current="page">Quality</a>' in body
     assert "No stored result is stale." not in body
     assert ["stale", "claude", "L2", "claude", DATE] in rows
@@ -275,15 +274,46 @@ def test_list_has_level_column(qw):
     rows = cells(body)
     assert rows[0][-1] == "Level"
     by_name = {r[0]: r[-1] for r in rows[1:] if r[0] in ("good", "measured", "stale", "warned")}
-    assert by_name == {"good": "[L1]", "measured": "[L3]", "stale": "[L1]", "warned": "[L0]"}
+    assert by_name == {
+        "good": "[L1]",
+        "measured": f"[L3] measured {DATE}",
+        "stale": "[L1]",
+        "warned": "[L0]",
+    }
     assert 'aria-current="page">Agents</a>' in body
 
 
 def test_map_shows_level_badge(qw):
     body = body_of("/map", qw.env)
-    assert '<span class="mark ok lvl lvl-l3">[L3]</span>' in body
+    assert (
+        f'<span class="mark ok lvl lvl-l3">[L3]</span><span class="muted"> measured {DATE}' in body
+    )
     assert '<span class="mark warn lvl lvl-l0">[L0]</span>' in body
     assert '<a href="/quality">Quality</a>' in body
+
+
+def test_map_shows_level_badge_on_global_agents(env):
+    folder = make_folder(
+        env.home / ".claude" / "agents",
+        {"gmeas.md": claude_text("gmeas", "Audits database migrations." + WHEN, BODY)},
+    )
+    assert env.run("sources", "add", str(folder))[0] == 0
+    world = QWorld(env, folder)
+    world.routing("gmeas")
+    body = body_of("/map", env)
+    assert re.search(r"gmeas</a> <span class=\"mark ok lvl lvl-l2\">\[L2\]</span>", body)
+    assert f"measured {DATE}" in body
+
+
+def test_quality_pages_are_served_on_a_loopback_socket(qw, live):  # noqa: F811
+    for target, text in (
+        ("/quality", "Agents by level"),
+        ("/quality/about", "Sources"),
+        ("/agent/claude/measured", "Routing (level L2)"),
+    ):
+        status, headers, body = fetch(live, target)
+        assert status == 200 and text in body.decode("utf-8"), target
+        assert headers["Content-Type"].startswith("text/html")
 
 
 # -- R5 designed states ---------------------------------------------------------------------
@@ -410,7 +440,12 @@ def test_quality_hostile_text_is_escaped(env):
     hostile = '<script>alert("x")</script>\x07'
     folder = make_folder(
         env.root / "h" / ".claude" / "agents",
-        {"evil.md": claude_text("evil", "x", BODY + "Use the Codex apply_patch tool.\n")},
+        {
+            "evil.md": claude_text(
+                "evil", "<i>short</i>", BODY + "Use the Codex apply_patch tool.\n"
+            ),
+            "named.md": claude_text(HOSTILE_NAME, "<i>short</i>", BODY),
+        },
     )
     assert env.run("sources", "add", str(folder))[0] == 0
     world = QWorld(env, folder)
@@ -419,17 +454,26 @@ def test_quality_hostile_text_is_escaped(env):
         + tuple(PromptRun(f"p{n}", "evil", "evil", "correct") for n in range(4))
         + tuple(PromptRun(f"q{n}", "none", hostile, "wrong") for n in range(5))
     )
-    live = LiveRun(hostile, hostile, hostile, ("evil",), runs, 10, "0" * 64, hostile)
+    run = LiveRun(hostile, hostile, hostile, ("evil",), runs, 10, "0" * 64, hostile)
     write_result(
-        env.cellar, "claude", "evil", DATE, routing_record(live, "evil", world.sha("evil"), DATE)
+        env.cellar, "claude", "evil", DATE, routing_record(run, "evil", world.sha("evil"), DATE)
     )
     world.tasks("evil", text=hostile + "<b>x</b>")
     page_text = ""
-    for target in ("/agent/claude/evil", "/quality", "/", "/map", "/quality/about"):
+    for target in (
+        "/agent/claude/evil",
+        agent_url("claude", HOSTILE_NAME),
+        "/quality",
+        "/",
+        "/map",
+        "/quality/about",
+    ):
         body = body_of(target, env)
         page_text += body
         assert "<script" not in body and " style=" not in body
     assert "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;" in page_text
+    assert "&lt;script&gt;alert(1)" in page_text  # the agent name
+    assert "&lt;i&gt;short&lt;/i&gt;" in page_text  # evidence of a rule that quotes the description
     assert "\x07" not in page_text
 
 
@@ -488,16 +532,16 @@ def test_golden_ladder(qw):
     assert (
         '<li class="rung reached"><strong>L2</strong>: reached '
         "(recall 5/5 (1.00), false positives 0 "
-        "(claude haiku 2026-12-01), 5 positive and 5 negative prompts) "
+        "(claude 9.9.9, model haiku, 2026-12-01), 5 positive and 5 negative prompts) "
     ) in body
     assert (
         '<li class="rung reached"><strong>L3</strong>: reached (mean pass rate 1.00 over 5 scored '
-        "tasks, K 3 (claude haiku 2026-12-01); L2 reached) "
+        "tasks, K 3 (claude 9.9.9, model haiku, 2026-12-01); L2 reached) "
         '<span class="mark ok">current level</span><span class="muted">heuristic</span></li>'
     ) in body
     assert (
-        '<li class="rung not-measured"><strong>L4</strong>: not measured (not measured by this '
-        'version) <span class="mark info">next level</span>'
+        '<li class="rung not-measured"><strong>L4</strong>: not measured '
+        '(this version has no check for this level) <span class="mark info">next level</span>'
         '<span class="muted">not measured</span></li>'
     ) in body
 
@@ -506,7 +550,7 @@ def test_golden_stale(qw):
     body = body_of("/agent/claude/stale", qw.env)
     assert (
         '<li class="rung stale"><strong>L2</strong>: stale (the agent file changed since the '
-        "routing result of claude haiku 2026-12-01) "
+        "routing result of claude 9.9.9, model haiku, 2026-12-01) "
         '<span class="mark info">next level</span><span class="muted">heuristic</span></li>'
     ) in body
     assert (
@@ -514,7 +558,6 @@ def test_golden_stale(qw):
         '<span class="muted">heuristic</span></li>'
     ) in body
     assert '<p class="warning">' + ui_quality.STALE_NOTE + "</p>" in body
-    assert json.dumps(HOSTILE)  # keeps the constant in use
 
 
 def test_pairs_list_is_capped_with_a_note(env):

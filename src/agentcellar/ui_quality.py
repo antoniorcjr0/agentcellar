@@ -29,10 +29,11 @@ from agentcellar.quality_view import (
     Overview,
     Row,
     agent_quality,
+    last_date,
     matches,
     overview,
 )
-from agentcellar.routing import StoredResult
+from agentcellar.routing import MAX_PROMPTS, StoredResult
 from agentcellar.tasks import StoredTasks
 from agentcellar.ui_html import (
     Html,
@@ -104,7 +105,8 @@ LEVEL_ROWS = (
         "Is the right agent chosen from its description?",
         "a stored routing result: tool, model, date, positive and negative prompts",
         "`eval routing --live`, on your routing set",
-        f"{QUOTA}, one run per prompt (at most 40 for Claude Code, 30 for Codex)",
+        f"{QUOTA}, one run per prompt (at most {MAX_PROMPTS['claude']} for Claude Code, "
+        f"{MAX_PROMPTS['codex']} for Codex)",
         "heuristic (recall at least 0.8, no false positive, 5 prompts of each kind)",
     ),
     (
@@ -174,10 +176,16 @@ def load(view: View, home: Path) -> Data:
 def levels_of(data: Data) -> Levels:
     by_name: dict[tuple[str, str], str] = {}
     by_path: dict[tuple[str, str], str] = {}
+    last_by_name: dict[tuple[str, str], str] = {}
+    last_by_path: dict[tuple[str, str], str] = {}
     for a in data.report.agents:
-        by_name.setdefault((a.platform, a.name), a.level)
+        last = last_date(a)
+        if (a.platform, a.name) not in by_name:
+            by_name[a.platform, a.name] = a.level
+            last_by_name[a.platform, a.name] = last
         by_path[a.platform, a.path] = a.level
-    return Levels(by_name, by_path)
+        last_by_path[a.platform, a.path] = last
+    return Levels(by_name, by_path, last_by_name, last_by_path)
 
 
 def level_map(view: View, home: Path) -> Levels:
@@ -474,7 +482,7 @@ def _agents_table(rows: Sequence[Row]) -> Html:
             agent_link(r.platform, r.name),
             badge(r.platform),
             r.scope,
-            level_mark(r.level),
+            level_mark(r.level, r.last),
             r.warnings,
             join([element("span", r.last)] + ([mark("stale", "warn")] if r.stale else [])),
         ]

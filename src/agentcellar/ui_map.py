@@ -112,17 +112,21 @@ def _spaced(items: list[Html]) -> list[Html]:
     return [part for i, item in enumerate(items) for part in ([Html(" ")] if i else []) + [item]]
 
 
-def _global_band(view: View, found: AgentMap, query: Query) -> Html:
+def _global_band(view: View, found: AgentMap, query: Query, levels: Levels | None) -> Html:
     sections: list[Html] = []
     for platform in PLATFORMS:
         if query.platform and platform != query.platform:
             continue
         folders = [g for g in found.globals if g.platform == platform]
-        names = sorted(
-            o.name for o in found.occurrences if o.scope == "global" and o.platform == platform
-        )
+        paths = {
+            o.name: o.path
+            for o in sorted(found.occurrences, key=lambda o: o.path, reverse=True)
+            if o.scope == "global" and o.platform == platform
+        }
         items = [
-            element("li", _name(view, platform, n)) for n in names if _kept(query, platform, n)
+            element("li", _name(view, platform, n), *_level(levels, platform, paths[n]))
+            for n in sorted(paths)
+            if _kept(query, platform, n)
         ]
         sections.append(
             element(
@@ -133,6 +137,13 @@ def _global_band(view: View, found: AgentMap, query: Query) -> Html:
             )
         )
     return join([element("h2", "Global"), element("div", *sections, cls="compare")])
+
+
+def _level(levels: Levels | None, platform: str, path: str) -> list[Html]:
+    level = levels.by_path.get((platform, path)) if levels else None
+    if not levels or not level:
+        return []
+    return [Html(" "), level_mark(level, levels.last_by_path.get((platform, path), ""))]
 
 
 def _badge(view: View, platform: str, text: str, other: Occurrence | None) -> Html:
@@ -169,11 +180,7 @@ def _project_block(
             badge(a.platform),
             " ",
             _badge(view, a.platform, a.badge, a.other),
-            *(
-                [" ", level_mark(level)]
-                if levels and (level := levels.by_path.get((a.platform, a.path)))
-                else []
-            ),
+            *_level(levels, a.platform, a.path),
         )
         for a in rows
     ]
@@ -253,7 +260,7 @@ def map_page(view: View, query: Query, levels: Levels | None = None) -> Page:
         ),
         *notes,
         _filter_form(query),
-        _global_band(view, found, query),
+        _global_band(view, found, query, levels),
         join([element("h2", "Projects"), projects]),
         _candidates(view, found, query),
     )

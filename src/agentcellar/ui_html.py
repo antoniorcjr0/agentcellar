@@ -157,11 +157,15 @@ def mark(text: str, kind: str) -> Html:
     return element("span", text, cls=f"mark {kind}")
 
 
-def level_mark(level: str) -> Html:
-    """A level as text first (`[L2]`); the class only adds a shape and a color."""
+def level_mark(level: str, measured: str = "") -> Html:
+    """A level as text first (`[L2]`); the class only adds a shape and a color. A level that rests
+    on a stored measurement is followed by its date, so it is never shown without one."""
     kind = {"L3": "ok", "L2": "ok", "L1": "info", "L0": "warn"}.get(level, "bad")
     shape = level.split()[0].lower() if level.startswith("L") and " " not in level else "none"
-    return element("span", f"[{level}]", cls=f"mark {kind} lvl lvl-{shape}")
+    mark_ = element("span", f"[{level}]", cls=f"mark {kind} lvl lvl-{shape}")
+    if level in ("L2", "L3") and measured:
+        return join([mark_, element("span", f" measured {measured}", cls="muted")])
+    return mark_
 
 
 def cellar_mark(in_cellar: bool, differs: bool) -> Html:

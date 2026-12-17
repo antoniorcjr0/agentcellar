@@ -26,7 +26,7 @@ import tomli_w
 from agentcellar.eval_files import WorkspaceFiles, copy_workspace, workspace_source
 from agentcellar.locations import CODEX_VAR, TOOL_FOLDERS
 from agentcellar.models import Agent
-from agentcellar.routing import NONE, Item, PromptRun, outcome_of
+from agentcellar.routing import MAX_PROMPTS, NONE, Item, PromptRun, outcome_of
 from agentcellar.tasks import MAX_RUNS, MAX_TEXT, Task, TaskRun, TaskSetError, Trial, grade_all
 from agentcellar.translate import tool_names
 
@@ -84,8 +84,8 @@ class Caps:
     effort: str | None = None
 
 
-CLAUDE = Caps("haiku", 40, 90)
-CODEX = Caps("default", 30, 120, "low")
+CLAUDE = Caps("haiku", MAX_PROMPTS["claude"], 90)
+CODEX = Caps("default", MAX_PROMPTS["codex"], 120, "low")
 TOOLS = {"claude": CLAUDE, "codex": CODEX}
 
 

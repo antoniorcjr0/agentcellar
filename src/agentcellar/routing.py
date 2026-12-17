@@ -23,6 +23,7 @@ MAX_BYTES = 256 * 1024
 MAX_ITEMS = 500
 MAX_PROMPT = 2000
 MIN_SIDE = 5
+MAX_PROMPTS = {"claude": 40, "codex": 30}  # live runs per tool, one per prompt
 # Heuristic (ours): 4 of 5, as integers so no float decides a level.
 RECALL_NUM, RECALL_DEN = 4, 5
 SAMPLE_SEED = 17

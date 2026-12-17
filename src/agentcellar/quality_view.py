@@ -39,7 +39,7 @@ STALE = "stale"
 UNMEASURED = "not measured"
 NO_ROUTING = "no routing result stored"
 NO_TASKS = "no task result stored"
-BEYOND = "not measured by this version"
+BEYOND = "this version has no check for this level"
 NEVER = "never"
 NONE = "none"  # in a filter: the same as `L0 not reached`
 LEVEL_FILTERS = (*LEVELS, NONE)
@@ -220,8 +220,8 @@ class Overview:
 # -- the ladder -------------------------------------------------------------------------------
 
 
-def _who(tool: str, model: str, date: str) -> str:
-    return shown(f"{tool} {model} {date}")
+def _who(tool: str, version: str, model: str, date: str) -> str:
+    return shown(f"{tool} {version}, model {model}, {date}")
 
 
 def _warnings(a: AgentResult) -> list[Finding]:
@@ -265,7 +265,7 @@ def _l2(a: AgentResult) -> Rung:
     t = _tool_l2(a)
     if t is None:
         return _rung("L2", UNMEASURED, NO_ROUTING)
-    who = _who(t.tool, t.model, t.date)
+    who = _who(t.tool, t.version, t.model, t.date)
     c = t.counts
     if t.state == STALE:
         return _rung("L2", STALE, f"the agent file changed since the routing result of {who}")
@@ -302,7 +302,7 @@ def _l3(a: AgentResult) -> Rung:
     t = _tool_l3(a)
     if a.l3 is None or t is None or a.l3.state == NOT_MEASURED:
         return _rung("L3", UNMEASURED, NO_TASKS)
-    who = _who(t.tool, t.model, t.date)
+    who = _who(t.tool, t.version, t.model, t.date)
     numbers = f"mean pass rate {_mean(t)} over {t.scored} scored tasks, K {t.trials} ({who})"
     state = a.l3.state
     if state == STALE:
@@ -425,6 +425,12 @@ def _dates(a: AgentResult) -> list[str]:
     ]
 
 
+def last_date(a: AgentResult) -> str:
+    """The date of the latest stored measurement of `a`, or `never`."""
+    dates = _dates(a)
+    return max(dates) if dates else NEVER
+
+
 def _is_stale(a: AgentResult) -> bool:
     return any(t.state == STALE for t in (a.l2.tools if a.l2 else ())) or any(
         t.state == STALE for t in (a.l3.tools if a.l3 else ())
@@ -440,7 +446,6 @@ def agent_quality(
 ) -> AgentQuality:
     """The quality of one agent of `report`. `results` and `task_results` are the stored files of
     this agent, already read; the per-prompt and per-task tables come from them."""
-    dates = _dates(agent)
     return AgentQuality(
         agent.platform,
         agent.name,
@@ -451,7 +456,7 @@ def agent_quality(
         _l2_tools(agent, results),
         _l3_tools(agent, task_results),
         _is_stale(agent),
-        max(dates) if dates else NEVER,
+        last_date(agent),
         tuple(problems),
     )
 
@@ -460,7 +465,6 @@ def agent_quality(
 
 
 def _row(a: AgentResult, scope: str) -> Row:
-    dates = _dates(a)
     return Row(
         a.platform,
         a.name,
@@ -468,7 +472,7 @@ def _row(a: AgentResult, scope: str) -> Row:
         scope,
         a.level,
         len(_warnings(a)),
-        max(dates) if dates else NEVER,
+        last_date(a),
         _is_stale(a),
         tuple(sorted({f.rule.id for f in a.findings})),
     )
