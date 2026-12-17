@@ -1,0 +1,3 @@
+No agents are registered: run `agentcellar init` or `sources add`.
+This checks structure, not whether the agent works well; that needs running it, which a later release will do.
+L2 and above are not measured by this version

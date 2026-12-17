@@ -58,6 +58,7 @@ from agentcellar.locations import (
 from agentcellar.locations_fs import read_locations
 from agentcellar.map_fs import DEFAULT_DEPTH, current_project_root, default_roots, map_roots
 from agentcellar.models import PLATFORMS, Platform, Skipped
+from agentcellar.quality import agent_folders, build_report, check_data, check_text
 from agentcellar.replica_files import apply_plan, make_plan, promote_request, read_manifest
 from agentcellar.replicate import (
     Plan,
@@ -69,6 +70,7 @@ from agentcellar.replicate import (
     unpaired,
 )
 from agentcellar.sources import (
+    Loaded,
     SourceError,
     add_source,
     agentcellar_home,
@@ -172,6 +174,14 @@ def build_parser() -> argparse.ArgumentParser:
     scanner.add_argument("roots", nargs="*", metavar="ROOT")
     scanner.add_argument("--max-depth", type=depth_argument, default=DEFAULT_DEPTH, metavar="N")
     scanner.add_argument("--json", action="store_true", dest="as_json")
+
+    checker = commands.add_parser(
+        "check", help="check the structure of your agents; reads only, no model, no score"
+    )
+    checker.add_argument("name", nargs="?")
+    checker.add_argument("--platform", choices=PLATFORMS)
+    checker.add_argument("--json", action="store_true", dest="as_json")
+    checker.add_argument("--report", metavar="FILE")
 
     replicator = commands.add_parser(
         "replicate", help="translate an agent to the other platform, after you confirm a plan"
@@ -587,6 +597,77 @@ def run_scan(args: argparse.Namespace) -> int:
     return 0
 
 
+def report_problem(target: Path) -> str | None:
+    """Why `--report` cannot create `target`, judged without reading any agent."""
+    if os.path.lexists(target):
+        return f"{target} already exists; --report never overwrites"
+    if not target.parent.is_dir():
+        return f"the folder {target.parent} does not exist"
+    return None
+
+
+def report_inside(target: Path, protected: Sequence[str]) -> str | None:
+    final = target.parent.resolve() / target.name
+    for folder in protected:
+        if final.is_relative_to(Path(folder).resolve()):
+            return f"{final} is inside {folder}; --report never writes into an agent folder"
+    return None
+
+
+def run_check(args: argparse.Namespace) -> int:
+    target = Path(args.report).expanduser() if args.report else None
+    if target is not None and (problem := report_problem(target)):
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
+    home = agentcellar_home()
+    # `load_sources` would create the home; `check` creates nothing.
+    registered = [s.path for s in load_sources(home)] if home.is_dir() else []
+    loaded = load_agents(home, args.platform) if home.is_dir() else Loaded(True, [], [], ())
+    notes: list[str] = []
+    try:
+        roots = default_roots(Path.home(), Path.cwd())
+        mapped = map_roots(roots, DEFAULT_DEPTH, os.environ, str(Path.home()))
+        notes += mapped.warnings
+    except OSError as exc:
+        mapped = None
+        notes.append(f"the map could not be built: {exc.strerror or exc}")
+    if target is not None and (
+        problem := report_inside(target, registered + (agent_folders(mapped) if mapped else []))
+    ):
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
+    report = build_report(
+        loaded.agents,
+        loaded.skipped,
+        mapped,
+        registered,
+        loaded.nothing_registered,
+        args.name,
+        notes,
+    )
+    if args.name is not None and not report.agents:
+        print(
+            f"error: no agent named {printable(args.name)!r} among the registered agents "
+            "(see `agentcellar list`)",
+            file=sys.stderr,
+        )
+        return 2
+    if args.as_json:
+        text = json.dumps(check_data(report), indent=2, ensure_ascii=False) + "\n"
+    else:
+        text = check_text(report)
+    sys.stdout.write(text)
+    if target is not None:
+        try:
+            with open(target, "x", encoding="utf-8") as handle:
+                handle.write(text)
+        except FileExistsError:
+            print(f"error: {target} already exists; --report never overwrites", file=sys.stderr)
+            return 2
+        print(f"written to {target}")
+    return 0
+
+
 def running_executable() -> Path:
     return Path(sys.argv[0]).resolve()
 
@@ -782,6 +863,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_where(args)
         if args.command == "scan":
             return run_scan(args)
+        if args.command == "check":
+            return run_check(args)
         if args.command == "replicate":
             return run_replicate(args)
         if args.command == "promote":

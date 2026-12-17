@@ -1,0 +1,253 @@
+{
+  "limit": "This checks structure, not whether the agent works well; that needs running it, which a later release will do.",
+  "levels_note": "L2 and above are not measured by this version",
+  "summary": {
+    "by_rule": {
+      "Q01": 1,
+      "Q02": 3,
+      "Q03": 1,
+      "Q04": 1,
+      "Q05": 1,
+      "Q06": 1,
+      "Q07": 1,
+      "Q08": 1,
+      "Q09": 1,
+      "Q10": 1
+    },
+    "by_severity": {
+      "warn": 7,
+      "info": 5
+    },
+    "by_level": {
+      "L1": 3,
+      "L0": 5,
+      "L0 not reached": 2
+    }
+  },
+  "agents": [
+    {
+      "platform": "claude",
+      "name": "dup",
+      "path": "<ROOT>/claude-src/dup.md",
+      "level": "L0 not reached",
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "dup",
+      "path": "<ROOT>/claude-src/sub/dup.md",
+      "level": "L0 not reached",
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "good",
+      "path": "<ROOT>/work/app/.claude/agents/good.md",
+      "level": "L1",
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "shared",
+      "path": "<ROOT>/work/app/.claude/agents/shared.md",
+      "level": "L0",
+      "findings": [
+        {
+          "rule": "Q02",
+          "severity": "warn",
+          "claim": "Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.",
+          "source": "https://code.claude.com/docs/en/sub-agents",
+          "date": "2026-12-17",
+          "status": "heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)",
+          "evidence": [
+            "none of the usual wordings of when to use the agent"
+          ],
+          "suggestion": "Add a sentence such as \"Use proactively after code changes\"."
+        },
+        {
+          "rule": "Q07",
+          "severity": "warn",
+          "claim": "Several files with different content define this agent; the tool loads only one, and which one depends on the scope rules.",
+          "source": "https://code.claude.com/docs/en/sub-agents; Codex 0.171.0",
+          "date": "2026-12-17",
+          "status": "verified (https://code.claude.com/docs/en/sub-agents; Codex 0.171.0, 2026-12-17)",
+          "evidence": [
+            "<ROOT>/work/app/.claude/agents/shared.md",
+            "<ROOT>/work/other/.claude/agents/shared.md"
+          ],
+          "suggestion": "Run `agentcellar where` to see which copy wins, then keep one or rename the others."
+        }
+      ]
+    },
+    {
+      "platform": "claude",
+      "name": "twin-a",
+      "path": "<ROOT>/claude-src/twin-a.md",
+      "level": "L0",
+      "findings": [
+        {
+          "rule": "Q06",
+          "severity": "warn",
+          "claim": "Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.",
+          "source": null,
+          "date": null,
+          "status": "heuristic (threshold chosen by us)",
+          "evidence": [
+            "description words overlap 1.00 with twin-b (<ROOT>/claude-src/twin-b.md)"
+          ],
+          "suggestion": "Say in each description what is different about it, or merge the two."
+        }
+      ]
+    },
+    {
+      "platform": "claude",
+      "name": "twin-b",
+      "path": "<ROOT>/claude-src/twin-b.md",
+      "level": "L0",
+      "findings": []
+    },
+    {
+      "platform": "claude",
+      "name": "vague",
+      "path": "<ROOT>/claude-src/vague.md",
+      "level": "L0",
+      "findings": [
+        {
+          "rule": "Q01",
+          "severity": "warn",
+          "claim": "The description has fewer than 30 characters, too little to say what the agent is for.",
+          "source": null,
+          "date": null,
+          "status": "heuristic (threshold chosen by us)",
+          "evidence": [
+            "the description has 6 characters"
+          ],
+          "suggestion": "Say what the agent does and when to use it."
+        },
+        {
+          "rule": "Q02",
+          "severity": "warn",
+          "claim": "Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.",
+          "source": "https://code.claude.com/docs/en/sub-agents",
+          "date": "2026-12-17",
+          "status": "heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)",
+          "evidence": [
+            "none of the usual wordings of when to use the agent"
+          ],
+          "suggestion": "Add a sentence such as \"Use proactively after code changes\"."
+        },
+        {
+          "rule": "Q03",
+          "severity": "info",
+          "claim": "With no `tools` field the agent inherits every tool available.",
+          "source": "https://code.claude.com/docs/en/sub-agents",
+          "date": "2026-12-17",
+          "status": "verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)",
+          "evidence": [
+            "no `tools` field"
+          ],
+          "suggestion": "List the tools it needs in `tools`, or remove some with `disallowedTools`. Keep it if the agent is broad by design."
+        },
+        {
+          "rule": "Q05",
+          "severity": "info",
+          "claim": "The instructions have fewer than 200 or more than 20000 characters, which often means a stub or an unfocused agent.",
+          "source": null,
+          "date": null,
+          "status": "heuristic (threshold chosen by us)",
+          "evidence": [
+            "the instructions have 6 characters"
+          ],
+          "suggestion": "Check that the instructions say what the agent must do, and split a very long one."
+        },
+        {
+          "rule": "Q09",
+          "severity": "info",
+          "claim": "This key is not one AgentCellar knows for a Claude agent; it may be a typo.",
+          "source": null,
+          "date": null,
+          "status": "inferred",
+          "evidence": [
+            "unknown key: colour"
+          ],
+          "suggestion": "Check the spelling against the Claude Code documentation."
+        }
+      ]
+    },
+    {
+      "platform": "claude",
+      "name": "wide",
+      "path": "<ROOT>/claude-src/wide.md",
+      "level": "L0",
+      "findings": [
+        {
+          "rule": "Q02",
+          "severity": "warn",
+          "claim": "Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.",
+          "source": "https://code.claude.com/docs/en/sub-agents",
+          "date": "2026-12-17",
+          "status": "heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)",
+          "evidence": [
+            "none of the usual wordings of when to use the agent"
+          ],
+          "suggestion": "Add a sentence such as \"Use proactively after code changes\"."
+        },
+        {
+          "rule": "Q04",
+          "severity": "info",
+          "claim": "The agent lists a shell tool (Bash) and a write tool (Write or Edit) and removes none with `disallowedTools`. Broad by design?",
+          "source": null,
+          "date": null,
+          "status": "heuristic (threshold chosen by us)",
+          "evidence": [
+            "tools: Bash, Write"
+          ],
+          "suggestion": "Drop a tool it does not need, or add `disallowedTools`."
+        }
+      ]
+    },
+    {
+      "platform": "codex",
+      "name": "fine",
+      "path": "<ROOT>/codex-src/fine.toml",
+      "level": "L1",
+      "findings": []
+    },
+    {
+      "platform": "codex",
+      "name": "other-name",
+      "path": "<ROOT>/codex-src/renamed.toml",
+      "level": "L1",
+      "findings": [
+        {
+          "rule": "Q08",
+          "severity": "info",
+          "claim": "The `name` field is the identity of the agent, and the file name is different.",
+          "source": "https://code.claude.com/docs/en/sub-agents; Codex 0.171.0",
+          "date": "2026-12-17",
+          "status": "verified (https://code.claude.com/docs/en/sub-agents; Codex 0.171.0, 2026-12-17)",
+          "evidence": [
+            "file renamed.toml, name other-name"
+          ],
+          "suggestion": "Make the file name and the `name` field agree."
+        }
+      ]
+    }
+  ],
+  "not_loaded": [
+    {
+      "path": "<ROOT>/codex-src/broken.toml",
+      "rule": "Q10",
+      "severity": "warn",
+      "claim": "Codex hides a file that lacks a required key, without any message.",
+      "source": "Codex 0.171.0",
+      "date": "2026-12-17",
+      "status": "verified (Codex 0.171.0, 2026-12-17)",
+      "evidence": [
+        "missing required key 'developer_instructions' (Codex 0.171.0 hides this file without any message)"
+      ],
+      "suggestion": "Add the missing key."
+    }
+  ],
+  "notes": []
+}

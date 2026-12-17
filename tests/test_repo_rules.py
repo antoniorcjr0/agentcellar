@@ -112,6 +112,8 @@ CORE: list[str] = [
     "init_plan.py",
     "locations.py",
     "agent_map.py",
+    "quality_rules.py",
+    "quality.py",
 ]
 # Modules that are not core: the package root, backends, edge adapters and front ends.
 EDGES = {

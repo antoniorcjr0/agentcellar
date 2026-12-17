@@ -19,6 +19,7 @@ agentcellar where [--json]
 agentcellar scan [ROOT ...] [--max-depth N] [--json]
 agentcellar replicate <name> --to claude|codex [--platform claude|codex] [--target-dir <path>] [--dry-run] [--yes]
 agentcellar promote <name> [--platform claude|codex] [--to claude|codex] [--dry-run] [--yes]
+agentcellar check [<name>] [--platform claude|codex] [--json] [--report <file>]
 agentcellar list [--platform claude|codex] [--source <path>] [--json]
 agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
 agentcellar serve
@@ -152,6 +153,33 @@ The key is the exact `model` value of the source. Only these two tables are allo
 - **Conflicts, looked for only in the user folder.** The same bytes already there (under this file name or another) print `nothing to do` and write nothing, unless a different file sits at `<name>.md` or `<name>.toml`, which is refused. For Claude, agents in subfolders of the user folder count too. A different file with the same name, a file of the same name that AgentCellar did not create, or one it created and you edited are refused: the plan prints a `diff -u` command against the project file (`cat` for a translation) and suggests renaming the agent. It never merges. A name that is not a safe file name (letters, digits, `_`, `-`) is refused.
 - **Notes in the plan.** The project copy stays where it is. For Claude, a project agent still wins over the user copy inside its own project, and the user copy applies elsewhere (`verified, Claude Code docs, 2026-12-17`). A Codex personal folder needs no trust (`verified, 2026-12-17`), so there is no trust warning; the plan makes no claim about precedence for Codex.
 - **Limits.** When the agent is already in the cellar, the cellar copy is promoted: if the registered project file differs from it, the plan is blocked: run `agentcellar adopt` first. The MCP server has no promote tool and the web page has no button; the Map page only shows the command. A same-platform copy does not count as a pair in `status`.
+
+## Check the quality of your agents (`agentcellar check`)
+`agentcellar check [<name>] [--platform claude|codex] [--json] [--report FILE]` reads the registered agents and the map of `scan` (default roots, as `scan`) and prints findings and a level per agent. **It checks structure, not whether the agent works well; that needs running it, which a later release will do.** That sentence ends every report. No language model, no network, no program, no score (ADR 0020, Proposed).
+
+- **Selection.** `<name>` selects every agent of that name, narrowed by `--platform`; an unknown name is `error: no agent named '<name>' ...`, exit 2. Pairs for Q06 and levels always use all the agents read. A pair is shown under its first agent, or under the second when only the second is selected.
+- **Exit codes.** Findings do not change the exit code: 0. Bad input (unknown name, bad `--report`) is 2. With no agents registered, or none read, it says so in one sentence and exits 0. When the map cannot be built, Q07 is skipped and a note says so.
+- **Order.** Agents by platform, name, path; findings by rule id; no timestamps. Names, paths and evidence are shown with control characters replaced.
+- **`--report FILE`.** Writes the same text (or JSON with `--json`) to a new file and then prints `written to FILE`. It refuses a file that already exists (also a dangling link), a missing folder, and a path inside a registered source folder or an agent folder the map found. The file is created in exclusive mode and nothing else is written; the AgentCellar home is never created (invariant I29).
+- **Levels** (draft, ours). `L0`: the agent is loaded by its reader and its `(platform, name)` is unique in its source folder (the same name in two projects is a copy, judged by Q07). `L1`: L0 and no `warn` finding. Otherwise `L0 not reached`. `L2 and above are not measured by this version` (L2 routing, L3 task success, L4 reliability and safety, L5 maintained over versions are later releases). A summary line counts agents by level.
+
+| Rule | Severity | What | Why | Claim |
+|---|---|---|---|---|
+| Q01 | warn | Description under 30 characters | Too little to say what the agent is for | heuristic |
+| Q02 | warn | No hint of when to use it: none of `use when`, `use for`, `use proactively`, `use this`, `when` plus a word | Claude Code uses the description to decide when to delegate | heuristic; the delegation claim is verified (Claude Code docs, 2026-12-17) |
+| Q03 | info | Claude agent with no `tools` | It inherits every tool | verified (Claude Code docs, 2026-12-17) |
+| Q04 | info | `Bash` with `Write` or `Edit` in `tools`, and no `disallowedTools` | Broad by design? | heuristic |
+| Q05 | info | Instructions under 200 or over 20000 characters | A stub or an unfocused agent | heuristic |
+| Q06 | warn | Two agents of one platform whose description words overlap at 0.6 or more (Jaccard, the `find` tokenizer; copies of one name are not a pair) | They may compete for the same tasks | heuristic |
+| Q07 | warn | Same platform and name with different content in several places (from the map) | The tool loads only one; which one depends on scope rules, so none is picked | verified (Claude Code docs; Codex 0.171.0, 2026-12-17) |
+| Q08 | info | File name differs from `name` (exact) | The `name` field is the identity | verified (Claude Code docs; Codex 0.171.0, 2026-12-17) |
+| Q09 | info | A top-level key a Claude agent is not known to have (the keys of `mapping.py`) | Maybe a typo | inferred |
+| Q10 | warn | A Codex file without a required key (listed under not loaded) | Codex hides it without a message | verified (Codex 0.171.0, 2026-12-17) |
+| Q11 | info | Instructions mention terms of the other tool (the `replicate` scan terms) | May not work here | heuristic |
+
+All thresholds (30, 200, 20000, 0.6) are named constants in `quality_rules.py`. Calibration on the public corpora is an opt-in test (`AGENTCELLAR_RUN_CORPUS=1 uv run pytest tests/test_corpus.py -q -s`); it prints the share of agents per rule and fails when a rule other than Q03 fires on more than 80%. Q07 is not measured there, it needs the map.
+
+**JSON.** Keys: `limit`, `levels_note`, `summary` (`by_rule`, `by_severity`, `by_level`), `agents` (each with `platform`, `name`, `path`, `level`, `findings`), `not_loaded` (each with `path` and the finding keys) and `notes`. A finding has `rule`, `severity`, `claim`, `source`, `date`, `status` (the label shown in text), `evidence` (a list) and `suggestion`.
 
 ## Where the tools look (`agentcellar where`)
 `agentcellar where [--json]` prints, for Claude Code and then Codex, every place from one model (ADR 0014), with the environment variables in effect. Each place shows its reason, whether it exists, its agent count and whether it is registered, and any warning. It writes nothing, creates no folder and runs no program.

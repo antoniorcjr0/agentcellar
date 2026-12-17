@@ -12,7 +12,7 @@ from agentcellar.cellar import CellarError, adopt
 from agentcellar.cellar_files import locked_cellar
 from agentcellar.claude_reader import read_claude_agent
 from agentcellar.codex_reader import read_codex_agent
-from agentcellar.models import AgentParseError
+from agentcellar.models import AgentParseError, Skipped
 from field_oracle import expected_fields
 
 pytestmark = pytest.mark.skipif(
@@ -118,3 +118,45 @@ def test_field_table_covers_corpus(tmp_path, url, commit, suffix, reader):
         assert {f.field for f in result.fields} == expected_fields(raw, agent.platform), file
         checked += 1
     print(f"\n{url}: field table checked for {checked} agents")
+
+
+def corpus_report(tmp_path, url, commit, suffix, reader):
+    from agentcellar.quality import build_report
+
+    checkout, files = corpus_files(tmp_path, url, commit, suffix)
+    agents, skipped = [], []
+    for file in files:
+        try:
+            agents.append(reader(file.read_bytes(), str(file)))
+        except AgentParseError as exc:
+            skipped.append(Skipped(str(file), str(exc)))
+    return agents, skipped, build_report(agents, skipped, None, [str(checkout)], False)
+
+
+@pytest.mark.parametrize(("url", "commit", "suffix", "reader"), CORPORA)
+def test_corpus_check_never_crashes(tmp_path, url, commit, suffix, reader):
+    from agentcellar.quality import check_data, check_text
+
+    agents, _, report = corpus_report(tmp_path, url, commit, suffix, reader)
+    assert len(report.agents) == len(agents)
+    assert check_text(report) and check_data(report)
+
+
+@pytest.mark.parametrize(("url", "commit", "suffix", "reader"), CORPORA)
+def test_corpus_rule_rates(tmp_path, url, commit, suffix, reader):
+    """Q07 needs the map, so it is not measured here. Q06 counts every agent of a pair."""
+    from agentcellar.quality import competing
+
+    agents, skipped, report = corpus_report(tmp_path, url, commit, suffix, reader)
+    ordered = sorted(agents, key=lambda a: (a.platform, a.name, a.source_path))
+    involved = {k for i, j, _ in competing(ordered) for k in (i, j)}
+    hits: Counter[str] = Counter()
+    for result in report.agents:
+        hits.update({f.rule.id for f in result.findings if f.rule.id != "Q06"})
+    hits["Q06"] = len(involved)
+    total = len(report.agents)
+    print(f"\n{url}: {total} agents, {len(report.not_loaded)} not loaded (Q10)")
+    for rule_id in sorted(hits):
+        print(f"  {rule_id}: {hits[rule_id]} ({100 * hits[rule_id] / total:.0f}%)")
+    for rule_id, count in hits.items():
+        assert rule_id == "Q03" or count <= 0.8 * total, f"{rule_id} fires on {count} of {total}"

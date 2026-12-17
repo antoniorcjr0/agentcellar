@@ -173,6 +173,10 @@ Most agents live in project folders, and each git worktree of a repository holds
 
 `agentcellar ui` also serves the map at `/map` (the **Map** link in the navigation), read only. A **Global** band shows your Claude and Codex user agents side by side. Each project is a block with its agents and one badge each: `only here`, `identical to global`, `identical in N projects` or `differs from <project>`. A last section lists the agents that are identical in two or more projects and not global, with the `agentcellar promote <name>` command to copy; run it in a terminal (the page runs nothing; the switch is `PROMOTE_AVAILABLE` in `ui_map.py`). The page is built from your registered folders and your user folders, and it never walks the disk, so a folder that is not registered does not appear: run `agentcellar scan` to see it and `agentcellar init` to register it. Filter by platform and by text with the form at the top; no JavaScript is used. The agent page also says where each copy lives. A screenshot will be added here. See [ADR 0018](docs/decisions/0018-web-map-page.md) (Proposed).
 
+## Check the quality of your agents
+
+`agentcellar check [<name>] [--platform P] [--json] [--report FILE]` looks at the structure of your registered agents: a description that is too short or never says when to use the agent, a Claude agent that inherits every tool, two agents that may compete for the same tasks, copies that differ between projects, a Codex file that Codex hides. Each finding has a rule id, `warn` or `info`, the evidence, a suggestion and how sure we are (`verified` with source and date, `inferred`, or `heuristic` for a threshold of ours). Each agent gets a level: `L0` loads in its tool, `L1` also has no `warn` finding. It reads only, uses no model and no network, and gives no score. **It checks structure, not whether the agent works well; that needs running it, which a later release will do**, and `L2 and above are not measured by this version`. `--report FILE` saves the same text to a new file and never overwrites one. See [ADR 0020](docs/decisions/0020-quality-check.md) (Proposed) and [the reference](docs/reference.md#check-the-quality-of-your-agents-agentcellar-check).
+
 ## Use it from Claude Code or Codex
 
 `agentcellar serve` is an MCP server on stdio. Three tools only read (`find_agent`, `get_agent`, `list_agents`). Two plan and apply a replication, and the apply step is meant to run only after you saw the plan. See [the reference](docs/reference.md#mcp-server) for the exact limits of that safeguard.
@@ -207,8 +211,8 @@ Not verified yet: Windows and macOS, Codex versions other than 0.171.0, and the 
 
 AgentCellar is a **proof of concept** for trying how agents are found, kept and reused. Expect rough edges and changes.
 
-- **Done:** list, find, cellar with versions, translation and replication, MCP server, read-only web page.
-- **Next:** evaluating agents, with quality checks, concrete suggestions and a report.
+- **Done:** list, find, cellar with versions, translation and replication, MCP server, read-only web page, structural quality checks.
+- **Next:** evaluating agents by running them, and a score.
 - **Later:** editing and creating agents in the web page, skills, other tools, a published release.
 
 ## Documentation
