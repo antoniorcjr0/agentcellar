@@ -153,6 +153,54 @@ def test_the_reasoning_flag_is_not_passed(lab, monkeypatch):
     assert "model_reasoning_effort" not in lab["log"].read_text(encoding="utf-8")
 
 
+FAKE_GIT = """#!/bin/sh
+echo "$@|$GIT_CONFIG_GLOBAL|$GIT_CONFIG_SYSTEM|$GIT_CONFIG_NOSYSTEM|$PWD" >> "$FAKE_GIT_LOG"
+[ "$FAKE_GIT_FAIL" = "1" ] && { /bin/mkdir .git; echo partial > .git/partial; exit 1; }
+/bin/mkdir .git && echo "ref: refs/heads/main" > .git/HEAD
+"""
+
+
+def add_fake_git(lab, monkeypatch):
+    fakebin = lab["home"].parent / "bin"
+    (fakebin / "git").write_text(FAKE_GIT, encoding="utf-8")
+    (fakebin / "git").chmod(0o755)
+    log = lab["home"].parent / "git.log"
+    monkeypatch.setenv("FAKE_GIT_LOG", str(log))
+    return log
+
+
+def test_the_repository_case_uses_git_init_in_the_lab_only(lab, monkeypatch):
+    log = add_fake_git(lab, monkeypatch)
+    monkeypatch.setenv("AGENTCELLAR_RUN_CODEX", "1")
+    seen = []
+    module = load_script()
+
+    def keep(case, codex_home, work):
+        if case.folder == "repo/sub/deep":
+            seen.append((work / "repo" / ".git" / "HEAD").is_file())
+        return module.Outcome("loaded")
+
+    module.main(keep)
+    assert seen == [True]  # a real repository, not an empty folder
+    calls = log.read_text(encoding="utf-8").splitlines()
+    assert len(calls) == 1
+    args, glob, system, nosystem, cwd = calls[0].split("|")
+    assert args == "init -q" and (glob, system, nosystem) == (os.devnull, os.devnull, "1")
+    assert cwd.startswith(str(lab["scratch"])) and cwd.endswith("/work/repo")
+    assert list(lab["scratch"].iterdir()) == []
+
+
+@pytest.mark.parametrize("fail", ["0", "1"])
+def test_without_a_working_git_the_empty_folder_stays(lab, monkeypatch, tmp_path, fail):
+    module = load_script()
+    repo = tmp_path / "repo"
+    if fail == "1":
+        add_fake_git(lab, monkeypatch)
+        monkeypatch.setenv("FAKE_GIT_FAIL", "1")  # git exists but fails after a partial write
+    module.init_repository(repo)
+    assert (repo / ".git").is_dir() and list((repo / ".git").iterdir()) == []
+
+
 def test_timeout_and_missing_program_are_run_failures(lab, monkeypatch):
     module = load_script()
     case = module.CASES[0]

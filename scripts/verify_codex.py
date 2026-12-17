@@ -10,10 +10,11 @@ reading files and running commands, so only a loaded agent can answer with the w
 says `loaded`, `not available` or `run failed` (a non-zero exit, a timeout or no codex; the
 cause is printed below the table) and is compared with the run of 2026-12-17 (Codex 0.171.0).
 
-It writes only inside its own temporary folder, which holds its own `CODEX_HOME`. Your login is
-linked into that folder with a symbolic link to your existing `auth.json`; the file is never
-opened, read or copied. Your real Codex configuration is never changed. Standard library only,
-and no AgentCellar command runs this script.
+It writes only inside its own temporary folder, which holds its own `CODEX_HOME` and one
+repository made with `git init -q` (no git configuration is read; without git, an empty
+`.git`). Your login is linked into that folder with a symbolic link to your existing
+`auth.json`; the file is never opened, read or copied. Your real Codex configuration is never
+changed. Standard library only, and no AgentCellar command runs this script.
 """
 
 import os
@@ -76,6 +77,36 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def init_repository(repo: Path) -> None:
+    """Make `repo` a real git repository; Codex does not take an empty `.git` folder as a root.
+
+    Git runs only inside `repo` and ignores every git configuration file, so no setting of
+    yours is read or written. Without a working git, fall back to an empty `.git` folder.
+    """
+    repo.mkdir(parents=True)
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    try:
+        done = subprocess.run(
+            ["git", "init", "-q"],
+            cwd=repo,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=60,
+        )
+        if done.returncode == 0:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    shutil.rmtree(repo / ".git", ignore_errors=True)
+    (repo / ".git").mkdir()
+
+
 def build_lab(root: Path, real_auth: Path) -> Path:
     """Write the agents and the trust entries under `root`; return the temporary CODEX_HOME."""
     codex_home, work = root / "codex_home", root / "work"
@@ -97,7 +128,7 @@ def build_lab(root: Path, real_auth: Path) -> Path:
         untrusted / ".codex" / "agents" / "proj-untrusted.toml",
         agent_file("proj-untrusted", "PROJUNTRUSTEDOK"),
     )
-    (repo / ".git").mkdir(parents=True)
+    init_repository(repo)
     (repo / "sub" / "deep").mkdir(parents=True)
     write(repo / ".codex" / "agents" / "anc.toml", agent_file("anc", "ANCOK"))
     trust = "".join(f'[projects."{p}"]\ntrust_level = "trusted"\n' for p in (trusted, repo))
