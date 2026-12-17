@@ -81,6 +81,23 @@ def _value(env: Mapping[str, str], name: str) -> str | None:
     return env.get(name) or None
 
 
+def personal_home(tool: Platform, env: Mapping[str, str], home: str) -> tuple[str, str | None]:
+    """The tool's personal folder and the variable that chose it, None for the default."""
+    variable, default = (CLAUDE_VAR, ".claude") if tool == "claude" else (CODEX_VAR, ".codex")
+    chosen = _value(env, variable)
+    if chosen:
+        return str(PurePath(chosen)), variable
+    return str(PurePath(home) / default), None
+
+
+def personal_agents_folder(
+    tool: Platform, env: Mapping[str, str], home: str
+) -> tuple[str, str | None]:
+    """Where a replicated agent goes by default, and the variable behind it (for the plan)."""
+    folder, variable = personal_home(tool, env, home)
+    return str(PurePath(folder) / "agents"), variable
+
+
 def _chain(cwd: str, probe: Probe) -> tuple[list[str], bool]:
     """The current directory and its parents up to the repository root, or the directory alone.
     The flag says whether a repository root was found."""
@@ -94,18 +111,13 @@ def _chain(cwd: str, probe: Probe) -> tuple[list[str], bool]:
 def _candidates(
     env: Mapping[str, str], home: str, chain: list[str], has_repo: bool
 ) -> list[tuple[Platform, str, Reason, bool]]:
-    claude_var, codex_var = _value(env, CLAUDE_VAR), _value(env, CODEX_VAR)
     found: list[tuple[Platform, str, Reason, bool]] = []
-    if claude_var:
-        found.append(("claude", str(PurePath(claude_var) / "agents"), "env override", True))
-    else:
-        found.append(("claude", str(PurePath(home) / ".claude" / "agents"), "user", False))
+    folder, variable = personal_agents_folder("claude", env, home)
+    found.append(("claude", folder, "env override" if variable else "user", variable is not None))
     for i, folder in enumerate(chain):
         found.append(("claude", str(PurePath(folder) / ".claude" / "agents"), _project(i), False))
-    if codex_var:
-        found.append(("codex", str(PurePath(codex_var) / "agents"), "env override", False))
-    else:
-        found.append(("codex", str(PurePath(home) / ".codex" / "agents"), "user", False))
+    folder, variable = personal_agents_folder("codex", env, home)
+    found.append(("codex", folder, "env override" if variable else "user", False))
     found.append(("codex", str(PurePath(chain[0]) / ".codex" / "agents"), "project", not has_repo))
     for folder in chain[1:]:
         found.append(("codex", str(PurePath(folder) / ".codex" / "agents"), "ancestor", False))
@@ -207,9 +219,8 @@ def codex_target_trust(
     path = PurePath(target)
     if path.parts[-2:] != (".codex", "agents"):
         return None
-    codex_var = _value(env, CODEX_VAR)
-    personal = PurePath(codex_var or str(PurePath(home) / ".codex")) / "agents"
-    if probe.resolve(str(personal)) == probe.resolve(target):
+    personal, _ = personal_agents_folder("codex", env, home)
+    if probe.resolve(personal) == probe.resolve(target):
         return None
     chain, _ = _chain(str(path.parent.parent), probe)
     return probe.trust(chain[-1])

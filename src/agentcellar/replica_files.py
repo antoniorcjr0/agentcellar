@@ -25,7 +25,7 @@ from agentcellar.cellar import (
 )
 from agentcellar.cellar_files import TEMP_PREFIX, TEMP_SUFFIX, CellarFiles, atomic_write
 from agentcellar.locations import PLAN_TRUST_NOTE, trust_warning
-from agentcellar.locations_fs import replication_trust
+from agentcellar.locations_fs import default_target_folder, replication_trust
 from agentcellar.models import Agent, Platform
 from agentcellar.replicate import (
     ManifestEntry,
@@ -45,10 +45,6 @@ PLAN_ID = re.compile(r"[0-9a-f]{32}")
 PLAN_LIFETIME = timedelta(minutes=15)
 ALIAS_TABLES = {"codex": "to_codex", "claude": "to_claude"}
 CHANGED = "the cellar or the target changed since the plan was made; make a new plan"
-DEFAULT_FOLDERS: dict[Platform, tuple[str, str]] = {
-    "claude": (".claude", "agents"),
-    "codex": (".codex", "agents"),
-}
 
 
 def read_manifest(home: Path) -> list[ManifestEntry]:
@@ -102,13 +98,13 @@ def read_aliases(home: Path, to: Platform) -> dict[str, str]:
     return {str(k): str(v) for k, v in wanted.items()}
 
 
-def target_folder(request: Request) -> Path:
-    """The folder the file goes to, with symlinks resolved so the manifest paths are stable."""
+def target_folder(request: Request) -> tuple[Path, str | None]:
+    """The folder the file goes to, with symlinks resolved so the manifest paths are stable, and
+    the environment variable that chose it (None for `--target-dir` or the default)."""
     if request.target_dir is not None:
-        folder = Path(request.target_dir).expanduser()
-    else:
-        folder = Path.home().joinpath(*DEFAULT_FOLDERS[request.to])
-    return Path(os.path.realpath(folder))
+        return Path(os.path.realpath(Path(request.target_dir).expanduser())), None
+    folder, variable = default_target_folder(request.to, Path.home())
+    return Path(os.path.realpath(folder)), variable
 
 
 def _missing_dirs(folder: Path) -> tuple[list[str], str | None]:
@@ -175,11 +171,13 @@ def gather(home: Path, store: CellarFiles, request: Request) -> Gathered:
     entries = read_cellar(store)
     found = _cellar_agent(entries, request)
     agent, version = found if found else (_source_agent(home, request), None)
-    folder = target_folder(request)
+    folder, variable = target_folder(request)
     missing, problem = _missing_dirs(folder)
     manifest = {e.path: e.sha256 for e in read_manifest(home)}
     agents, warnings = _target_agents(home, store, request, folder)
     trust = replication_trust(str(folder), Path.home()) if request.to == "codex" else None
+    if variable:
+        warnings = [*warnings, f"note: the target folder comes from {variable}"]
     if notice := trust_warning(trust):
         warnings = [*warnings, notice, PLAN_TRUST_NOTE]  # shown before the confirmation (ADR 0015)
 

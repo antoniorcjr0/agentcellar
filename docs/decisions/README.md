@@ -17,3 +17,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0013 Web interface, stage A: complete for reading, on brand (Proposed)](0013-web-interface-stage-a.md)
 - [0014 Where the tools look for agents (Proposed)](0014-where-the-tools-look-for-agents.md)
 - [0015 Codex rules verified, and the trust warning (Proposed)](0015-codex-rules-verified-and-trust.md)
+- [0016 Relevance floor for search (Proposed)](0016-relevance-floor.md)

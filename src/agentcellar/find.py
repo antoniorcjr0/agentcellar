@@ -11,7 +11,7 @@ from typing import Any
 
 from agentcellar.listing import build_listing
 from agentcellar.models import PLATFORMS, Agent, CellarState
-from agentcellar.retrieval import Bm25Retriever, Retriever, tokenize
+from agentcellar.retrieval import Bm25Retriever, Retriever, apply_floor, tokenize
 
 DEFAULT_LIMIT = 5
 MIN_LIMIT = 1
@@ -108,7 +108,12 @@ def find(
             }
             for a in ordered
         ]
-        hits = retriever_factory(documents, FIELD_WEIGHTS).search(tokens, len(ordered))
+        found = retriever_factory(documents, FIELD_WEIGHTS).search(tokens, len(ordered))
+        texts = [
+            {"name": a.name, "description": a.description, "instructions": a.instructions}
+            for a in ordered
+        ]
+        hits = apply_floor(tokens, found, texts)
 
     by_name: defaultdict[str, list[Agent]] = defaultdict(list)
     for agent in ordered:

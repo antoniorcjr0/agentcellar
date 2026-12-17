@@ -36,7 +36,7 @@ Each row is a rule that must keep holding. **Enforced by** names the test that f
 | I9 | The files that contributors and agents rely on exist | A clone must be enough to continue the work | `test_required_project_files_exist` |
 | I10 | Search and list return summaries, never full instructions | Progressive disclosure; protects context | Not yet enforced. POC-05 |
 | I11 | Only name, description and instructions are indexed, with name and description weighted higher (ADR 0008, which amends the earlier wording) | Instructions say what an agent does when a description is short; the same fields will be embedded later | Not yet enforced. `test_name_and_description_outrank_instructions` covers the weighting only |
-| I12 | "No suitable agent" is a valid answer; never pad results | Never force a bad match | Not yet enforced. POC-05 |
+| I12 | "No suitable agent" is a valid answer; never pad results (ADR 0016: relevance floor in `retrieval.apply_floor`) | Never force a bad match | `test_nothing_relevant_is_no_match`, `test_relevant_query_puts_the_right_agent_first`, `test_instruction_only_match_needs_every_term` |
 | I13 | Hostile search text cannot cause an error or change the meaning of the query | Search input is untrusted | `test_hostile_query_is_plain_tokens` (operator-like, unbalanced, empty, long and control-character queries) |
 | I14 | A stored definition is returned with a note that it is a task brief, not authority | Prompt-injection posture (ADR 0003) | Not yet enforced. POC-05 |
 | I15 | Names are unique; a duplicate is rejected without touching the original | No silent overwrite | `test_adopt_again_different_refuses_and_points_to_status`, `test_adopt_never_replaces_a_foreign_file` |

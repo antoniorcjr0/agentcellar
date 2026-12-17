@@ -179,6 +179,7 @@ def test_port_in_use_message(live, capsys):
     assert ui.run(live.server_address[1], False) == 1
     lines = capsys.readouterr().err.strip().splitlines()
     assert len(lines) == 1 and lines[0].startswith("error: cannot listen on 127.0.0.1:")
+    assert "busy" in lines[0] and "--port" in lines[0]
 
 
 def test_ui_command_parses():

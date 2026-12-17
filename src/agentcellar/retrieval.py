@@ -26,6 +26,53 @@ def tokenize(text: str) -> list[str]:
     return [t for t in _TOKEN.findall(folded) if t not in STOP_WORDS]
 
 
+# Words that say what an agent is, not what it is for. They never make a candidate relevant alone.
+GENERIC_TERMS = frozenset("agent agents assistant help helper task tasks use using work".split())
+GATE_FIELDS = ("name", "description")
+SPAN_SLACK = 2
+
+
+def _span(tokens: Sequence[str], wanted: set[str]) -> int | None:
+    """The length of the shortest run of `tokens` that holds every wanted term, or None."""
+    best: int | None = None
+    seen: dict[str, int] = {}
+    for position, token in enumerate(tokens):
+        if token in wanted:
+            seen[token] = position
+            if len(seen) == len(wanted):
+                length = position - min(seen.values()) + 1
+                best = length if best is None else min(best, length)
+    return best
+
+
+def apply_floor(
+    query_tokens: Sequence[str],
+    hits: Sequence[tuple[int, float]],
+    fields: Sequence[Mapping[str, str]],
+) -> list[tuple[int, float]]:
+    """The relevance floor (I12), applied to the hits of a retriever.
+
+    A hit is strong when a non-generic query term is a whole token of its name or description.
+    When at least one hit is strong, every hit stays (weaker ones ride along, ranked below). When
+    none is, a hit stays only if every non-generic query term occurs close together in its
+    instructions (within `SPAN_SLACK` extra words), so scattered common words in a long text do
+    not make an agent a match.
+    """
+    wanted = {t for t in query_tokens if t not in GENERIC_TERMS}
+    if not wanted:
+        return []
+    for index, _ in hits:
+        tokens = {t for name in GATE_FIELDS for t in tokenize(fields[index].get(name, ""))}
+        if wanted & tokens:
+            return list(hits)
+    kept = []
+    for index, score in hits:
+        span = _span(tokenize(fields[index].get("instructions", "")), wanted)
+        if span is not None and span <= len(wanted) + SPAN_SLACK:
+            kept.append((index, score))
+    return kept
+
+
 EXPLAINED_FIELDS = ("name", "description", "instructions")
 
 

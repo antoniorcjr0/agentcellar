@@ -82,6 +82,8 @@ agentcellar list
 agentcellar find "turn my notes into a LinkedIn post"
 ```
 
+Search matches words in English. Portuguese or other languages need agents whose text is in that language: the tool does no translation. When no agent fits, `find` says so instead of listing weak matches.
+
 Keep an agent and see its history:
 
 ```bash
@@ -121,6 +123,8 @@ agentcellar sources add /tmp/my-agents
 ```
 
 ## Where AgentCellar looks
+
+Only your user folders and the project folder where you run the command are searched. For any other folder, use `agentcellar sources add <folder>` (a scan command is planned).
 
 Both tools can keep agents in several places. `agentcellar where` lists every one for this machine and this directory: why it is considered (`user`, `project`, `ancestor` or `env override`), whether it exists, how many agents it holds, and whether it is a registered source. It reads only, and `--json` prints the same.
 

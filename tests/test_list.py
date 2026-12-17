@@ -337,3 +337,18 @@ def test_list_on_a_new_home_creates_only_home_and_lock(env):
     assert code == 0
     assert out.startswith("no sources registered\n")
     assert [p.name for p in env.cellar.iterdir()] == ["cellar.lock"]
+
+
+def test_columns_stay_apart_when_a_source_path_is_long(env):
+    deep = env.root.joinpath(*["a-long-folder-name"] * 8)
+    make_folder(deep, {"alpha.md": claude_text("alpha", "Does a job.")})
+    env.run("sources", "add", str(deep))
+    code, out, _ = env.run("list")
+    assert code == 0
+    table = out.split("\n\n")[0].splitlines()
+    start = table[0].index("CELLAR")
+    assert table[0].index("SOURCE") < start
+    for line in table:
+        assert line[start - 2 : start] == "  "
+    assert str(deep) in table[1]
+    assert table[1][start:].split()[0] == "no"

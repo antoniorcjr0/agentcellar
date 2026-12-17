@@ -10,7 +10,15 @@ import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 
-from agentcellar.locations import Kind, Locations, Trust, codex_target_trust, locate
+from agentcellar.locations import (
+    Kind,
+    Locations,
+    Trust,
+    codex_target_trust,
+    locate,
+    personal_agents_folder,
+    personal_home,
+)
 from agentcellar.models import Agent, Platform, Skipped
 from agentcellar.sources import Source, load_sources, scan_source
 
@@ -19,7 +27,7 @@ CODEX_CONFIG = "config.toml"
 
 def codex_config_path(user_home: Path, environ: Mapping[str, str]) -> Path:
     """`$CODEX_HOME/config.toml` when the variable is set and not empty, else `~/.codex`."""
-    return Path(environ.get("CODEX_HOME") or user_home / ".codex") / CODEX_CONFIG
+    return Path(personal_home("codex", environ, str(user_home))[0]) / CODEX_CONFIG
 
 
 class FsProbe:
@@ -85,6 +93,15 @@ class FsProbe:
             if level == "trusted":
                 return "trusted"
         return "not trusted"
+
+
+def default_target_folder(
+    tool: Platform, user_home: Path, environ: Mapping[str, str] | None = None
+) -> tuple[Path, str | None]:
+    """The default replication folder of a tool and the variable that set it, if any."""
+    env = os.environ if environ is None else environ
+    folder, variable = personal_agents_folder(tool, env, str(user_home))
+    return Path(folder), variable
 
 
 def _probe(home: Path | None, user_home: Path, environ: Mapping[str, str]) -> FsProbe:

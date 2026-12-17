@@ -4,6 +4,7 @@ Only GET and HEAD are served. The pages are in `ui_pages.py` and read the cellar
 so nothing here repairs, records or writes. The page runs no other program.
 """
 
+import errno
 import sys
 import traceback
 import unicodedata
@@ -217,7 +218,10 @@ def run(port: int, open_browser: bool) -> int:
     try:
         server = make_server(port)
     except OSError as exc:
-        print(f"error: cannot listen on {HOST}:{port}: {exc.strerror or exc}", file=sys.stderr)
+        reason = exc.strerror or str(exc)
+        if exc.errno == errno.EADDRINUSE:
+            reason = f"port {port} is busy. Choose another with --port, e.g. --port {port + 1}"
+        print(f"error: cannot listen on {HOST}:{port}: {reason}", file=sys.stderr)
         return 1
     url = f"http://{HOST}:{server.server_address[1]}/"
     print(f"AgentCellar is showing your agents at {url} (read-only, Ctrl+C to stop)", flush=True)
