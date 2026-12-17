@@ -55,7 +55,7 @@ def test_where_and_init_golden_for_a_personal_folder(env, monkeypatch, variable_
     personal(env, monkeypatch, variable_set)
     suffix = "set" if variable_set else "unset"
     _, where, _ = env.run("where")
-    _, init, _ = env.run("init", "--dry-run", "--skip-mcp")
+    _, init, _ = env.run("init", "--dry-run", "--skip-mcp", "--skip-scan")
     check(env, f"where_personal_{suffix}.txt", where)
     check(env, f"init_personal_{suffix}.txt", init)
     assert TRUST_WARNING not in where + init
@@ -65,7 +65,7 @@ def test_where_and_init_golden_for_a_personal_folder(env, monkeypatch, variable_
 def test_where_and_init_golden_when_home_is_the_current_directory(env, monkeypatch):
     folder = home_elsewhere(env, monkeypatch)
     _, where, _ = env.run("where")
-    _, init, _ = env.run("init", "--dry-run", "--skip-mcp")
+    _, init, _ = env.run("init", "--dry-run", "--skip-mcp", "--skip-scan")
     check(env, "where_home_elsewhere.txt", where)
     check(env, "init_home_elsewhere.txt", init)
     for out in (where, init):

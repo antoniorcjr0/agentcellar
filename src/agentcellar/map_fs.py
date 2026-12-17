@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agentcellar.agent_map import Folder, ProjectRef, UserFolder
+from agentcellar.agent_map import AgentMap, Folder, ProjectRef, UserFolder, build_map
 from agentcellar.locations import TOOL_FOLDERS, personal_agents_folder
 from agentcellar.models import Agent, Platform, Skipped
 from agentcellar.sources import Source, scan_source
@@ -106,6 +106,16 @@ def walk(
                     children.append((entry.path, depth + 1))
             pending.extend(reversed(children))  # the first child is read first
     return _finish(result, too_deep, max_depth)
+
+
+def map_roots(
+    roots: Sequence[Path], max_depth: int, environ: Mapping[str, str], user_home: str
+) -> AgentMap:
+    """Walk the roots and build the map; read only. Shared by `scan` and `init`."""
+    resolved = list(dict.fromkeys(str(r.resolve()) for r in roots))
+    found = walk([Path(r) for r in resolved], max_depth)
+    users = user_folders(environ, user_home)
+    return build_map(resolved, found.folders, users, FsMapProbe(), found.warnings)
 
 
 def _finish(result: WalkResult, too_deep: int, max_depth: int) -> WalkResult:

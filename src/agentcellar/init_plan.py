@@ -5,10 +5,12 @@ Everything shown here comes from paths and tool output, which are untrusted (ADR
 """
 
 import shlex
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Literal
 
-from agentcellar.locations import Trust, label, trust_warning
+from agentcellar.agent_map import AgentMap, shown
+from agentcellar.locations import TOOL_NAMES, Trust, label, trust_warning
 from agentcellar.models import Platform
 from agentcellar.replicate import printable
 
@@ -24,7 +26,7 @@ class Folder:
     path: str
     platform: Platform
     agents: int
-    skipped: int
+    skipped: int | None  # None when the map did not count the unreadable files
     reason: str  # why the place is considered: user, project, ancestor, env override
     inferred: bool
 
@@ -55,6 +57,7 @@ class Findings:
     sources_skipped: bool = False
     mcp_skipped: bool = False
     codex_trust: Trust | None = None  # of the Codex project folders found, shared by all (0015)
+    mapped: bool = False  # the folders came from the map, which was already shown
 
 
 @dataclass(frozen=True)
@@ -80,8 +83,7 @@ def build_plan(findings: Findings) -> list[Step]:
     steps: list[Step] = []
     for folder in findings.folders:
         text = (
-            f"register {printable(folder.path)} as a {folder.platform} source "
-            f"({_agents(folder.agents)}, {folder.skipped} skipped)"
+            f"register {printable(folder.path)} as a {folder.platform} source ({_counts(folder)})"
         )
         undo = f"agentcellar sources remove {shlex.quote(folder.path)}"
         steps.append(Step(len(steps) + 1, text, "source", folder.path, folder.platform, undo=undo))
@@ -108,12 +110,15 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
     lines = ["Found"]
     if findings.sources_skipped:
         lines.append("  folders: skipped (--skip-sources)")
+    elif findings.mapped:
+        lines.append("  folders: from the map above")
+        if notice := trust_warning(findings.codex_trust):
+            lines.append(f"  warning: {printable(notice)}")
     else:
         for folder in findings.folders:
             lines.append(
                 f"  folder {printable(folder.path)} {label(folder.reason, folder.inferred)}: "
-                f"{folder.platform}, "
-                f"{_agents(folder.agents)}, {folder.skipped} skipped"
+                f"{folder.platform}, {_counts(folder)}"
             )
         lines += [
             f"  folder {printable(p)} {label(reason, inferred)}: already registered"
@@ -150,6 +155,12 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
 
 def _agents(count: int) -> str:
     return f"{count} agent" if count == 1 else f"{count} agents"
+
+
+def _counts(folder: Folder) -> str:
+    if folder.skipped is None:
+        return _agents(folder.agents)
+    return f"{_agents(folder.agents)}, {folder.skipped} skipped"
 
 
 def _tool_text(tool: Tool) -> str:
@@ -206,3 +217,104 @@ def both_kinds_reason(path: str) -> str:
 
 def control_character_reason() -> str:
     return "its path has a control character, so the undo command could not be shown exactly"
+
+
+# -- the proposal of `init` after the map (ADR 0017 D10) ----------------------------------------
+
+
+@dataclass(frozen=True)
+class Proposed:
+    number: int  # 0 when the folder is not proposed
+    path: str
+    platform: Platform
+    agents: int
+    project: str | None  # the canonical folder of the project; None for a user folder
+
+
+@dataclass(frozen=True)
+class Proposal:
+    items: tuple[Proposed, ...] = ()
+    registered: tuple[Proposed, ...] = ()
+    not_offered: tuple[NotOffered, ...] = ()
+
+
+def propose(found: AgentMap, registered: Collection[str]) -> Proposal:
+    """The user folders and one folder per project (the canonical copy, never a worktree copy)
+    that hold agents. Empty folders and folders already registered are not proposed."""
+    candidates: list[tuple[Platform, str, int, str | None]] = [
+        (g.platform, g.path, g.count, None) for g in found.globals
+    ]
+    for entry in found.projects:
+        candidates += [(pl, path, n, entry.canonical) for pl, path, n in entry.folders]
+    items: list[Proposed] = []
+    known: list[Proposed] = []
+    refused: list[NotOffered] = []
+    for platform, path, count, project in candidates:
+        if count == 0:
+            continue
+        if path in registered:
+            known.append(Proposed(0, path, platform, count, project))
+        elif any(ord(c) < 32 or 127 <= ord(c) < 160 for c in path):
+            refused.append(NotOffered(path, control_character_reason()))
+        else:
+            items.append(Proposed(len(items) + 1, path, platform, count, project))
+    return Proposal(tuple(items), tuple(known), tuple(refused))
+
+
+def render_proposal(proposal: Proposal) -> str:
+    lines = ["Proposed folders (nothing is registered until you confirm)"]
+    for item in proposal.items:
+        lines.append(f"  {item.number}. {_proposed_line(item)}")
+    lines += [f"     {_proposed_line(i)}: already registered" for i in proposal.registered]
+    lines += [
+        f"     {shown(n.path)}: not offered, {printable(n.reason)}" for n in proposal.not_offered
+    ]
+    if not (proposal.items or proposal.registered or proposal.not_offered):
+        lines.append("  none")
+    return "\n".join(lines) + "\n"
+
+
+def _proposed_line(item: Proposed) -> str:
+    where = "user" if item.project is None else f"project {shown(item.project)}"
+    return f"{TOOL_NAMES[item.platform]} {shown(item.path)} ({where}): {_agents(item.agents)}"
+
+
+SELECTION_HELP = "all, global, none, or numbers such as 1 3 5"
+
+
+def parse_selection(text: str, proposal: Proposal) -> tuple[Proposed, ...] | None:
+    """The folders an answer picks, or None when the answer is not understood."""
+    answer = text.strip().lower()
+    if answer in ("", "all"):
+        return proposal.items
+    if answer == "none":
+        return ()
+    if answer == "global":
+        return tuple(i for i in proposal.items if i.project is None)
+    words = answer.replace(",", " ").split()
+    if not all(w.isascii() and w.isdigit() for w in words):
+        return None
+    numbers = {int(w) for w in words}
+    if not numbers <= {i.number for i in proposal.items}:
+        return None
+    return tuple(i for i in proposal.items if i.number in numbers)
+
+
+def folders_of(items: Collection[Proposed]) -> tuple[Folder, ...]:
+    return tuple(
+        Folder(
+            i.path, i.platform, i.agents, None, "user" if i.project is None else "project", False
+        )
+        for i in items
+    )
+
+
+def render_totals(done: Collection[Proposed]) -> str:
+    projects = len({i.project for i in done if i.project is not None})
+    agents = sum(i.agents for i in done)
+    return (
+        f"Registered {_agents(agents)} in {len(done)} "
+        f"{'folder' if len(done) == 1 else 'folders'} ({projects} "
+        f"{'project' if projects == 1 else 'projects'}).\n"
+        "Next: agentcellar list, agentcellar ui"
+    )

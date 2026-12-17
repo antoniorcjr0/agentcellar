@@ -66,13 +66,27 @@ uvx --from git+https://github.com/antoniorcjr0/agentcellar agentcellar --version
 
 To work on the code instead, clone the repository and run `uv sync` (see [Contributing](#contributing)).
 
-Then run the guided setup. It shows what it found (agent folders, Claude Code, Codex), lists numbered steps, and asks before each one. `--dry-run` shows the plan and changes nothing:
+Then run the guided setup. It finds every agent folder under your project roots, shows the map, and registers the folders you choose after you confirm the exact list. `--dry-run` prints the map and the plan and changes nothing:
 
 ```bash
 agentcellar init
 ```
 
-Run it again any time: it does nothing twice and says `nothing to do`. Registering a folder never changes the folder. The tool registration is the tool's own `mcp add` command, run only after you confirm it, and the summary prints the commands to undo each change. Details and limits are in [the reference](docs/reference.md#guided-setup).
+```text
+Folders to scan for agents (read only):
+  ~/Projects
+Press Enter to accept, or type other folders (quote a path with spaces):
+...
+Proposed folders (nothing is registered until you confirm)
+  1. Claude Code ~/.claude/agents (user): 2 agents
+  2. Claude Code ~/Projects/app/.claude/agents (project ~/Projects/app): 4 agents
+Register which folders? [all, global, none, or numbers such as 1 3 5; Enter = all]: all
+Register these 2 folders? [y/N] y
+Registered 6 agents in 2 folders (1 project).
+Next: agentcellar list, agentcellar ui
+```
+
+Use `--roots PATH ...` to name the folders, `--yes` to accept the defaults, `--skip-scan` for the older flow. Run it again any time: it does nothing twice and says `nothing to do`. Registering a folder never changes the folder. The tool registration is the tool's own `mcp add` command, run only after you confirm it, and the summary prints the commands to undo each change. Details and limits are in [the reference](docs/reference.md#guided-setup).
 
 Or do the same by hand:
 

@@ -6,13 +6,15 @@ import os
 import secrets
 import shlex
 import sys
+import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
 from agentcellar import __version__
-from agentcellar.agent_map import build_map, scan_data, scan_text
+from agentcellar.agent_map import scan_data, scan_text, shown
 from agentcellar.cellar import (
     CellarError,
     adopt,
@@ -25,15 +27,23 @@ from agentcellar.cellar import (
 )
 from agentcellar.cellar_files import CellarFiles, locked_session
 from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
-from agentcellar.init_env import discover, execute
+from agentcellar.init_env import codex_project_trust, discover, execute, registered_paths
 from agentcellar.init_plan import (
     NO_TERMINAL,
+    SELECTION_HELP,
     Outcome,
+    Proposal,
+    Proposed,
     build_plan,
+    folders_of,
+    parse_selection,
     prompt,
+    propose,
     render_outcome,
     render_plan,
+    render_proposal,
     render_summary,
+    render_totals,
 )
 from agentcellar.listing import Listing, build_listing, copy_marks, copy_notes, summary_counts
 from agentcellar.locations import (
@@ -46,7 +56,7 @@ from agentcellar.locations import (
     where_text,
 )
 from agentcellar.locations_fs import read_locations
-from agentcellar.map_fs import DEFAULT_DEPTH, FsMapProbe, default_roots, user_folders, walk
+from agentcellar.map_fs import DEFAULT_DEPTH, default_roots, map_roots
 from agentcellar.models import PLATFORMS, Platform, Skipped
 from agentcellar.replica_files import apply_plan, make_plan, read_manifest
 from agentcellar.replicate import (
@@ -69,6 +79,8 @@ from agentcellar.sources import (
 )
 
 DESCRIPTION_WIDTH = 60
+MAX_TABLE_PROJECTS = 50  # heuristic: the map table of `init` stays readable; the list is complete
+clock = time.monotonic
 COLUMNS = ("PLATFORM", "NAME", "DESCRIPTION", "SOURCE", "CELLAR", "NOTE")
 FIND_COLUMNS = ("RANK", "NAME", "PLATFORMS", "DESCRIPTION", "SOURCES", "CELLAR")
 HISTORY_COLUMNS = ("VERSION", "TIME", "REASON", "SHA256")
@@ -180,6 +192,14 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--dry-run", action="store_true")
     setup.add_argument("--skip-sources", action="store_true")
     setup.add_argument("--skip-mcp", action="store_true")
+    setup.add_argument(
+        "--skip-scan",
+        action="store_true",
+        help="do not scan; use only the user, current and ancestor folders",
+    )
+    setup.add_argument(
+        "--roots", nargs="+", metavar="PATH", help="folders to scan, without a prompt"
+    )
 
     web = commands.add_parser("ui", help="show your agents on a read-only page on 127.0.0.1")
     web.add_argument("--port", type=port_argument, default=8765, metavar="N")
@@ -536,10 +556,8 @@ def run_scan(args: argparse.Namespace) -> int:
             print(f"error: {root} is not a folder", file=sys.stderr)
             return 2
     given = [Path(r).expanduser() for r in args.roots] or default_roots(Path.home(), Path.cwd())
-    roots = list(dict.fromkeys(str(r.resolve()) for r in given))
-    found = walk([Path(r) for r in roots], args.max_depth)
-    users = user_folders(os.environ, str(Path.home()))
-    mapped = build_map(roots, found.folders, users, FsMapProbe(), found.warnings)
+    roots = [str(r) for r in given]
+    mapped = map_roots([Path(r) for r in roots], args.max_depth, os.environ, str(Path.home()))
     if args.as_json:
         sys.stdout.write(json.dumps(scan_data(mapped), indent=2, ensure_ascii=False) + "\n")
     else:
@@ -551,8 +569,130 @@ def running_executable() -> Path:
     return Path(sys.argv[0]).resolve()
 
 
+def ask(question: str) -> str | None:
+    """One answer from the input; None at the end of input."""
+    print(question, end="", flush=True)
+    line = sys.stdin.readline()
+    return line.strip() if line else None
+
+
+def read_roots(answer: str) -> list[str] | None:
+    """The folders typed at the prompt, or None (after saying why) when one is not usable."""
+    try:
+        typed = shlex.split(answer)
+    except ValueError as exc:
+        print(f"cannot read that answer: {exc}")
+        return None
+    bad = [t for t in typed if not Path(t).expanduser().is_dir()]
+    if bad:
+        print(f"not a folder: {', '.join(shown(b) for b in bad)}")
+        return None
+    return typed
+
+
+def choose_roots(args: argparse.Namespace, ask_user: bool) -> list[str] | None:
+    """The roots to scan; None when the owner ended the input without answering."""
+    if args.roots:
+        return list(args.roots)
+    detected = [str(p) for p in default_roots(Path.home(), Path.cwd())]
+    if not ask_user:
+        return detected
+    print("Folders to scan for agents (read only):")
+    print("".join(f"  {shown(r)}\n" for r in detected), end="")
+    while True:
+        answer = ask("Press Enter to accept, or type other folders (quote a path with spaces): ")
+        if answer is None:
+            return None
+        if not answer:
+            return detected
+        if (typed := read_roots(answer)) is not None:
+            return typed
+
+
+def choose_folders(proposal: Proposal) -> tuple[Proposed, ...] | None:
+    while True:
+        answer = ask(f"Register which folders? [{SELECTION_HELP}; Enter = all]: ")
+        if answer is None:
+            return None
+        if (picked := parse_selection(answer, proposal)) is not None:
+            return picked
+        print(f"not understood: {printable(answer)}. Answer {SELECTION_HELP}.")
+
+
+def run_init_map(args: argparse.Namespace, home: Path) -> int:
+    ask_user = not args.yes and not args.dry_run and sys.stdin.isatty()
+    for root in args.roots or []:
+        if not Path(root).expanduser().is_dir():
+            print(f"error: {root} is not a folder", file=sys.stderr)
+            return 2
+    roots = choose_roots(args, ask_user)
+    if roots is None:
+        print("nothing changed: no answer")
+        return 0
+    started = clock()
+    mapped = map_roots(
+        [Path(r).expanduser() for r in roots], DEFAULT_DEPTH, os.environ, str(Path.home())
+    )
+    print(scan_text(mapped, MAX_TABLE_PROJECTS), end="")
+    print(f"Scanned {len(mapped.roots)} root(s) in {clock() - started:.1f}s\n")
+    proposal = propose(mapped, registered_paths(home))
+    print(render_proposal(proposal), end="")
+    picked = proposal.items
+    if ask_user and proposal.items:
+        chosen = choose_folders(proposal)
+        if chosen is None:
+            print("nothing changed: no answer")
+            return 0
+        picked = chosen
+    found = discover(home, Path.home(), Path.cwd(), running_executable(), True, args.skip_mcp)
+    found = replace(
+        found,
+        folders=folders_of(picked),
+        sources_skipped=False,
+        mapped=True,
+        codex_trust=codex_project_trust(picked, Path.home()),
+    )
+    steps = build_plan(found)
+    print()
+    print(render_plan(found, steps), end="")
+    if not steps:
+        return 0
+    if args.dry_run:
+        print("dry run: nothing changed")
+        return 0
+    if not args.yes and not sys.stdin.isatty():
+        print(f"nothing changed: {NO_TERMINAL}")
+        return 1
+    by_path = {i.path: i for i in picked}
+    outcomes: list[Outcome] = []
+    sources = [s for s in steps if s.kind == "source"]
+    agreed = args.yes or not sources
+    if not agreed:
+        count = f"{len(sources)} folder{'' if len(sources) == 1 else 's'}"
+        agreed = ask(f"Register these {count}? [y/N] ") == "y"
+    for step in sources:
+        outcomes.append(execute(step, home) if agreed else Outcome(step, "declined"))
+        print(render_outcome(outcomes[-1]))
+    for step in (s for s in steps if s.kind == "mcp"):
+        if not args.yes and ask(prompt(step, len(steps))) != "y":
+            outcomes.append(Outcome(step, "declined"))
+        else:
+            outcomes.append(execute(step, home))
+        print(render_outcome(outcomes[-1]))
+    print()
+    print(render_summary(outcomes))
+    done = [
+        by_path[o.step.target] for o in outcomes if o.status == "done" and o.step.kind == "source"
+    ]
+    if done:
+        print(render_totals(done))
+    return 1 if any(o.status == "failed" for o in outcomes) else 0
+
+
 def run_init(args: argparse.Namespace) -> int:
     home = agentcellar_home()
+    if not args.skip_scan and not args.skip_sources:
+        return run_init_map(args, home)
     findings = discover(
         home, Path.home(), Path.cwd(), running_executable(), args.skip_sources, args.skip_mcp
     )

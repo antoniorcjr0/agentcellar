@@ -83,6 +83,8 @@ class Project:
     canonical_inferred: bool
     counts: tuple[tuple[Platform, int], ...]
     copies: tuple[str, ...]  # the other worktrees that hold agents
+    # the agent folders of the canonical copy: platform, path, agents
+    folders: tuple[tuple[Platform, str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,7 @@ class _Raw:
     project: str | None = None
     checkout: str | None = None
     role: Role = "canonical"
+    folder: str = ""
 
 
 def _skipped_warning(path: str, skipped: Sequence[Skipped]) -> str:
@@ -138,7 +141,7 @@ def build_map(
         if skipped and not found:
             notes.append(_skipped_warning(path, skipped))
         global_list.append(GlobalFolder(platform, path, user.variable, len(found)))
-        raws += [_Raw(agent, "global") for agent in found]
+        raws += [_Raw(agent, "global", folder=path) for agent in found]
 
     refs: dict[str, ProjectRef] = {}
     for (platform, path), folder in sorted(project_folders.items()):
@@ -153,7 +156,7 @@ def build_map(
             if refs[holder].warning:
                 notes.append(str(refs[holder].warning))
         ref = refs[holder]
-        raws += [_Raw(agent, "project", ref.id, ref.checkout) for agent in found]
+        raws += [_Raw(agent, "project", ref.id, ref.checkout, folder=path) for agent in found]
 
     projects = _assign_roles(raws, refs)
     return AgentMap(
@@ -192,7 +195,12 @@ def _assign_roles(raws: list[_Raw], refs: dict[str, ProjectRef]) -> list[Project
             for platform in PLATFORMS
         )
         copies = tuple(sorted(c for c in checkouts if c != canonical))
-        projects.append(Project(pid, git[pid], canonical, inferred, counts, copies))
+        held: dict[tuple[Platform, str], int] = defaultdict(int)
+        for raw in raws:
+            if raw.project == pid and raw.role == "canonical":
+                held[(raw.agent.platform, raw.folder)] += 1
+        folders = tuple((platform, path, n) for (platform, path), n in sorted(held.items()))
+        projects.append(Project(pid, git[pid], canonical, inferred, counts, copies, folders))
     return sorted(projects, key=lambda p: p.canonical)
 
 
@@ -252,7 +260,7 @@ def _safe(text: str) -> str:
     return raw.decode("utf-8", "backslashreplace")
 
 
-def _shown(text: str) -> str:
+def shown(text: str) -> str:
     return printable(_safe(text))
 
 
@@ -282,20 +290,22 @@ def _worktree_lines(found: AgentMap, only: bool) -> list[Occurrence]:
     ]
 
 
-def scan_text(found: AgentMap) -> str:
-    lines = ["Roots"] + [f"  {_shown(r)}" for r in found.roots]
+def scan_text(found: AgentMap, max_projects: int | None = None) -> str:
+    lines = ["Roots"] + [f"  {shown(r)}" for r in found.roots]
     lines.append("Global")
     for g in found.globals:
         lines.append(
-            f"  {TOOL_NAMES[g.platform]} {_shown(g.path)}{_global_label(g)}: {_agents(g.count)}"
+            f"  {TOOL_NAMES[g.platform]} {shown(g.path)}{_global_label(g)}: {_agents(g.count)}"
         )
     if not found.globals:
         lines.append("  none")
     lines.append("Projects")
-    for p in found.projects:
+    for p in found.projects[:max_projects]:
         counts = ", ".join(f"{platform} {n}" for platform, n in p.counts)
         extra = " (canonical inferred)" if p.canonical_inferred else ""
-        lines.append(f"  {_shown(p.canonical)}{extra}: {counts}, worktree copies {len(p.copies)}")
+        lines.append(f"  {shown(p.canonical)}{extra}: {counts}, worktree copies {len(p.copies)}")
+    if max_projects is not None and len(found.projects) > max_projects:
+        lines.append(f"  and {len(found.projects) - max_projects} more")
     if not found.projects:
         lines.append("  none")
     lines.append("Relations")
@@ -304,19 +314,19 @@ def scan_text(found: AgentMap) -> str:
     for relation in kinds:
         for platform, name, members in _groups(found, relation):
             empty = False
-            lines.append(f"  {relation}: {platform} {_shown(name)} ({len(members)} copies)")
+            lines.append(f"  {relation}: {platform} {shown(name)} ({len(members)} copies)")
             for o in members:
                 suffix = f" sha256:{o.content_hash[:12]}" if relation == "divergent" else ""
-                lines.append(f"    {_shown(o.path)}{suffix}")
+                lines.append(f"    {shown(o.path)}{suffix}")
     for only, title in ((False, "worktree copy differs"), (True, "worktree only")):
         for o in _worktree_lines(found, only):
             empty = False
-            lines.append(f"  {title}: {o.platform} {_shown(o.name)}")
-            lines.append(f"    {_shown(o.path)}")
+            lines.append(f"  {title}: {o.platform} {shown(o.name)}")
+            lines.append(f"    {shown(o.path)}")
     if empty:
         lines.append("  none")
     lines.append("Warnings")
-    lines += [f"  {_shown(w)}" for w in found.warnings] or ["  none"]
+    lines += [f"  {shown(w)}" for w in found.warnings] or ["  none"]
     lines.append(NOT_READ_TEXT)
     return "\n".join(lines) + "\n"
 

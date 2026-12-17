@@ -1,0 +1,62 @@
+Roots
+  <ROOT>/work
+Global
+  Claude Code <HOME>/.claude/agents: 2 agents
+  Codex <HOME>/.codex/agents: 1 agent
+Projects
+  <ROOT>/work/app: claude 2, codex 1, worktree copies 0
+  <ROOT>/work/plain: claude 1, codex 0, worktree copies 0
+Relations
+  identical: claude a (2 copies)
+    <HOME>/.claude/agents/a.md
+    <ROOT>/work/app/.claude/agents/a.md
+  divergent: codex c (2 copies)
+    <HOME>/.codex/agents/c.toml sha256:178ba1301b6d
+    <ROOT>/work/app/.codex/agents/c.toml sha256:86505b57a55a
+Warnings
+  none
+not read: managed settings, --agents, plugins
+Scanned 1 root(s) in 0.0s
+
+Proposed folders (nothing is registered until you confirm)
+  1. Claude Code <HOME>/.claude/agents (user): 2 agents
+  2. Codex <HOME>/.codex/agents (user): 1 agent
+  3. Claude Code <ROOT>/work/app/.claude/agents (project <ROOT>/work/app): 2 agents
+  4. Codex <ROOT>/work/app/.codex/agents (project <ROOT>/work/app): 1 agent
+  5. Claude Code <ROOT>/work/plain/.claude/agents (project <ROOT>/work/plain): 1 agent
+Register which folders? [all, global, none, or numbers such as 1 3 5; Enter = all]: 
+Found
+  folders: from the map above
+  warning: Codex ignores the agents in this folder until the project is trusted. To trust it, run codex in the project and accept the prompt, or run codex exec --trust. AgentCellar does not change the Codex configuration.
+  tools: skipped (--skip-mcp)
+
+Steps
+  1. register <HOME>/.claude/agents as a claude source (2 agents)
+  2. register <HOME>/.codex/agents as a codex source (1 agent)
+  3. register <ROOT>/work/app/.claude/agents as a claude source (2 agents)
+  4. register <ROOT>/work/app/.codex/agents as a codex source (1 agent)
+  5. register <ROOT>/work/plain/.claude/agents as a claude source (1 agent)
+Register these 5 folders? [y/N] done: register <HOME>/.claude/agents as a claude source (2 agents)
+  added claude source <HOME>/.claude/agents
+done: register <HOME>/.codex/agents as a codex source (1 agent)
+  added codex source <HOME>/.codex/agents
+done: register <ROOT>/work/app/.claude/agents as a claude source (2 agents)
+  added claude source <ROOT>/work/app/.claude/agents
+done: register <ROOT>/work/app/.codex/agents as a codex source (1 agent)
+  added codex source <ROOT>/work/app/.codex/agents
+done: register <ROOT>/work/plain/.claude/agents as a claude source (1 agent)
+  added claude source <ROOT>/work/plain/.claude/agents
+
+Changed
+  registered <HOME>/.claude/agents
+    undo: agentcellar sources remove <HOME>/.claude/agents
+  registered <HOME>/.codex/agents
+    undo: agentcellar sources remove <HOME>/.codex/agents
+  registered <ROOT>/work/app/.claude/agents
+    undo: agentcellar sources remove <ROOT>/work/app/.claude/agents
+  registered <ROOT>/work/app/.codex/agents
+    undo: agentcellar sources remove <ROOT>/work/app/.codex/agents
+  registered <ROOT>/work/plain/.claude/agents
+    undo: agentcellar sources remove <ROOT>/work/plain/.claude/agents
+Registered 7 agents in 5 folders (2 projects).
+Next: agentcellar list, agentcellar ui

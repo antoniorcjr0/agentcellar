@@ -21,7 +21,7 @@ agentcellar replicate <name> --to claude|codex [--platform claude|codex] [--targ
 agentcellar list [--platform claude|codex] [--source <path>] [--json]
 agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
 agentcellar serve
-agentcellar init [--yes] [--dry-run] [--skip-sources] [--skip-mcp]
+agentcellar init [--yes] [--dry-run] [--roots PATH [PATH ...]] [--skip-scan] [--skip-sources] [--skip-mcp]
 ```
 
 - `sources add` registers an existing directory. The platform comes from its files (`.md` is Claude, `.toml` is Codex). A directory with both kinds, or with neither, needs `--platform`. Adding a path twice, a missing path or a file path is an error.
@@ -171,7 +171,16 @@ The key is the exact `model` value of the source. Only these two tables are allo
 - **JSON.** The keys are `roots`, `global`, `projects`, `relations` (`identical`, `divergent`, `worktree_divergent`, `worktree_only`), `warnings` and `not_read`. Output is sorted and has no timestamps.
 
 ## Guided setup
-`agentcellar init [--yes] [--dry-run] [--skip-sources] [--skip-mcp]` finds your agent folders and tools, prints what it found and numbered steps, and asks `Proceed? [y/N]` before each one. Only `y` accepts; end of input or anything else skips that step.
+`agentcellar init [--yes] [--dry-run] [--roots PATH [PATH ...]] [--skip-scan] [--skip-sources] [--skip-mcp]` finds every agent folder under some roots, shows the map, and registers what you choose. The flow, with nothing written before step 4:
+
+1. **Roots.** It shows the candidate roots that exist (`~/Projects`, `~/orca/workspaces`, `~/code`, `~/src`, `~/dev`, `~/work`, `~/repos`, else the current directory). Press Enter to accept, or type other folders (quote a path with spaces); a path that is not a folder is asked again. `--roots` gives them without a prompt; `--yes` and `--dry-run` use the candidates.
+2. **Map.** A read-only scan prints the same map as `agentcellar scan` (the table shows at most 50 projects, then `and N more`) and the elapsed time.
+3. **Proposal.** The user folders and one folder per project (the canonical copy, never a worktree copy), numbered. Empty folders are not proposed; a registered folder is listed as `already registered`. A folder with a control character in its path is listed as not offered.
+4. **Selection.** `all` (Enter), `global` (user folders only), `none`, or numbers such as `1 3 5`. Anything else is asked again. Then `Register these N folders? [y/N]` for that exact list; only `y` accepts.
+5. **Registration.** The same action as `sources add`, then the MCP step below, which keeps its own `Proceed? [y/N]` prompt.
+6. **Summary.** The undo commands, how many agents were registered in how many folders and projects, and what to run next (`agentcellar list`, `agentcellar ui`).
+
+`--dry-run` prints the map and the plan for `all` and writes nothing. `--skip-scan` keeps the older flow below (user folders, the current directory and its ancestors, each step confirmed one by one). `--skip-sources` skips the folders and the scan. The 50-project limit is `heuristic`. The rules are in [ADR 0017](decisions/0017-map-of-agents-scope-project-relation.md) D10 (Proposed). The bullets below describe the older flow and the tools step; the folder rules (counts, both kinds, control characters, trust warning) apply to the proposal too, except that a folder with both kinds is proposed with the platform of its tool folder.
 
 - **Folders.** It looks at every place of the locations model (see `agentcellar where` below): the user folders, the project folders and, for Claude, the folders above the current directory up to the repository root. A Codex project folder with no repository is offered with `(inferred)`; when a Codex project folder is not trusted or its trust cannot be read, `init` prints the trust warning once and asks nothing more. A folder is offered when it holds agent files (Claude folders are counted with their subfolders), with the count of agents read and of files skipped, and the reason it is considered. One already registered is skipped. A folder with both kinds, or with a control character in its path, is listed as not offered, with the reason and the `agentcellar sources add` command to use. A project folder, labelled `(project, current directory)`, and a folder above it, labelled `(ancestor)`, can both come from a cloned repository, which is untrusted: read the path before you confirm. Registering is the same action as `sources add`.
 - **Tools.** For `claude` and `codex` on the PATH it runs the tool's own `mcp list` (60 s limit) to see whether `agentcellar` is registered. If that command fails it says it cannot tell and still offers the step. The step shows the exact command, for example `claude mcp add --scope user agentcellar -- agentcellar serve` or `codex mcp add agentcellar -- agentcellar serve`, runs it only after you confirm, shows its output (cut to 1,000 characters, control characters shown as spaces) and never retries. AgentCellar never edits a tool's configuration file itself.

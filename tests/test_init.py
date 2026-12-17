@@ -81,9 +81,12 @@ esac
     def adds(self) -> list[str]:
         return [c for c in self.calls() if " mcp add " in c]
 
-    def run(self, *args: str, stdin: str = "", tty: bool = False) -> tuple[int, str, str]:
+    def run(
+        self, *args: str, stdin: str = "", tty: bool = False, scan: bool = False
+    ) -> tuple[int, str, str]:
+        """The tests of the plain flow pass `--skip-scan`; the map flow is `scan=True`."""
         self.monkeypatch.setattr(sys, "stdin", Input(stdin, tty))
-        return self.env.run("init", *args)
+        return self.env.run("init", *args, *(() if scan else ("--skip-scan",)))
 
     def world_snapshot(self) -> dict[str, str]:
         return {k: v for k, v in snapshot(self.env.root).items() if not k.startswith("rec")}

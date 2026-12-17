@@ -4,9 +4,11 @@ Never uses a shell: every command is an argument list (ADR 0012). The only file 
 `sources.json`, through `add_source`.
 """
 
+import os
 import shutil
 import subprocess
 import unicodedata
+from collections.abc import Sequence
 from pathlib import Path
 
 from agentcellar.init_plan import (
@@ -14,6 +16,7 @@ from agentcellar.init_plan import (
     Folder,
     NotOffered,
     Outcome,
+    Proposed,
     Step,
     Tool,
     ToolState,
@@ -21,7 +24,7 @@ from agentcellar.init_plan import (
     control_character_reason,
 )
 from agentcellar.locations import Trust
-from agentcellar.locations_fs import read_locations
+from agentcellar.locations_fs import FsProbe, codex_config_path, read_locations
 from agentcellar.models import Platform
 from agentcellar.replicate import printable
 from agentcellar.sources import (
@@ -29,6 +32,7 @@ from agentcellar.sources import (
     Source,
     SourceError,
     add_source,
+    load_sources,
     scan_source,
 )
 
@@ -98,6 +102,19 @@ def find_folders(
                 Folder(path, platform, len(agents), len(skipped), place.reason, place.inferred)
             )
     return offered, already, refused, trust
+
+
+def registered_paths(home: Path) -> set[str]:
+    """The registered folders; `load_sources` would create the home, so look first."""
+    return {s.path for s in load_sources(home)} if home.exists() else set()
+
+
+def codex_project_trust(items: Sequence[Proposed], user_home: Path) -> Trust | None:
+    """The worst trust state among the Codex project folders proposed, None when there are none."""
+    probe = FsProbe(set(), codex_config_path(user_home, os.environ))
+    states = [probe.trust(i.project) for i in items if i.platform == "codex" and i.project]
+    worst_first: tuple[Trust, ...] = ("not trusted", "unknown", "trusted")
+    return next((state for state in worst_first if state in states), None)
 
 
 def run_tool(command: list[str]) -> tuple[int | None, str]:

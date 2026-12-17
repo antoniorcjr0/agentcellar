@@ -246,7 +246,7 @@ def test_the_preview_of_the_default_target_has_no_trust_warning(env, monkeypatch
 @pytest.mark.parametrize("state", STATES)
 def test_init_mentions_it_and_asks_nothing_new(env, monkeypatch, state):
     project(env, monkeypatch, state)
-    code, out, _ = env.run("init", "--dry-run", "--skip-mcp")
+    code, out, _ = env.run("init", "--dry-run", "--skip-mcp", "--skip-scan")
     assert code == 0
     check_golden(env, f"init_{state.replace(' ', '_')}.txt", out)
     assert (TRUST_WARNING in out) == (state != "trusted")
@@ -255,7 +255,7 @@ def test_init_mentions_it_and_asks_nothing_new(env, monkeypatch, state):
 
 def test_init_does_not_mention_trust_without_a_codex_project_folder(env, monkeypatch):
     monkeypatch.chdir(make_folder(env.root / "work", {}))
-    assert TRUST_WARNING not in env.run("init", "--dry-run", "--skip-mcp")[1]
+    assert TRUST_WARNING not in env.run("init", "--dry-run", "--skip-mcp", "--skip-scan")[1]
 
 
 # -- hidden files --------------------------------------------------------------------------------
