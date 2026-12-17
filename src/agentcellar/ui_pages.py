@@ -464,7 +464,7 @@ def compare_section(view: View, entry: CellarEntry, copies: list[Agent]) -> Html
     return join(parts)
 
 
-def detail_page(view: View, platform: str, name: str) -> Page:
+def detail_page(view: View, platform: str, name: str, scope: Html | None = None) -> Page:
     key = cellar_key(name)
     entry = next(
         (
@@ -484,7 +484,7 @@ def detail_page(view: View, platform: str, name: str) -> Page:
         (a for a in view.loaded if (a.platform, a.name) == (platform, name)),
         key=lambda a: a.source_path,
     )
-    parts = [element("h1", name, " ", badge(platform))]
+    parts = [element("h1", name, " ", badge(platform)), scope or Html("")]
     if agents or (entry is not None and entry.agent is not None):
         parts.append(take_section(platform, name))
     if entry is not None and entry.problem:

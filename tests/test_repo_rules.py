@@ -124,6 +124,7 @@ EDGES = {
     "ui.py",
     "ui_pages.py",
     "ui_html.py",
+    "ui_map.py",
     "init_env.py",
     "locations_fs.py",
     "map_fs.py",

@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, unquote
 from agentcellar.models import PLATFORMS, Platform
 from agentcellar.sources import agentcellar_home
 from agentcellar.ui_html import Html, Page, element, layout, link, page
+from agentcellar.ui_map import map_page, scope_section
 from agentcellar.ui_pages import (
     MAX_QUERY,
     Query,
@@ -140,6 +141,8 @@ def dispatch(target: str, home: Path) -> Response:
         "status": status_page,
         "setup": lambda view: setup_page(view, home),
     }
+    if segments == ["map"]:
+        return html_response(map_page(load_view(home), query), home)
     if not segments:
         return html_response(list_page(load_view(home), query), home)
     if len(segments) == 1 and segments[0] in pages:
@@ -148,7 +151,10 @@ def dispatch(target: str, home: Path) -> Response:
         platform, name = cast(Platform, segments[1]), segments[2]
         shape = tuple(segments[3:4])
         if len(segments) == 3:
-            return html_response(detail_page(load_view(home), platform, name), home)
+            view = load_view(home)
+            return html_response(
+                detail_page(view, platform, name, scope_section(view, platform, name)), home
+            )
         if shape == ("diff",) and len(segments) == 4:
             return html_response(diff_page(load_view(home), platform, name, query), home)
         if shape == ("v",) and len(segments) == 5:

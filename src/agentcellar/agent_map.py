@@ -248,6 +248,102 @@ def _relations(raws: list[_Raw]) -> list[Occurrence]:
     return sorted(result, key=lambda o: (o.platform, o.name, o.path))
 
 
+# -- what the web Map page shows (ADR 0018) -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MapCounts:
+    global_agents: int
+    project_agents: int
+    projects: int
+    identical_groups: int
+    divergent_groups: int
+
+
+@dataclass(frozen=True)
+class ProjectAgent:
+    platform: Platform
+    name: str
+    path: str
+    badge: str
+    other: Occurrence | None  # the copy a `differs from` badge names
+
+
+@dataclass(frozen=True)
+class Candidate:
+    platform: Platform
+    name: str
+    projects: int
+
+
+def project_name(project: Project) -> str:
+    return PurePath(project.canonical).name or project.canonical
+
+
+def map_counts(found: AgentMap) -> MapCounts:
+    return MapCounts(
+        sum(o.scope == "global" for o in found.occurrences),
+        sum(o.scope == "project" and o.role == "canonical" for o in found.occurrences),
+        len(found.projects),
+        len(_groups(found, "identical")),
+        len(_groups(found, "divergent")),
+    )
+
+
+def _by_key(found: AgentMap) -> dict[tuple[Platform, str], list[Occurrence]]:
+    members: dict[tuple[Platform, str], list[Occurrence]] = defaultdict(list)
+    for o in found.occurrences:
+        if o.role == "canonical":
+            members[(o.platform, o.name)].append(o)
+    return members
+
+
+def project_agents(found: AgentMap, project: Project) -> list[ProjectAgent]:
+    """The canonical copies of one project, each with its first applicable badge (ADR 0018 D3)."""
+    members = _by_key(found)
+    order = {p.id: i for i, p in enumerate(found.projects)}
+    names = {p.id: project_name(p) for p in found.projects}
+    result: list[ProjectAgent] = []
+    for o in found.occurrences:
+        if o.role != "canonical" or o.project != project.id:
+            continue
+        same = members[(o.platform, o.name)]
+        other = sorted(
+            (m for m in same if m.content_hash != o.content_hash),
+            key=lambda m: (m.scope != "global", order.get(m.project or "", 0)),
+        )
+        holders = {m.project for m in same if m.content_hash == o.content_hash and m.project}
+        if any(m.scope == "global" and m.content_hash == o.content_hash for m in same):
+            badge = "identical to global"
+        elif o.relation == "unique":
+            badge = "only here"
+        elif len(holders) > 1:
+            badge = f"identical in {len(holders)} projects"
+        elif other:
+            first = other[0]
+            badge = "differs from " + ("global" if first.project is None else names[first.project])
+        else:
+            badge = "only here"
+        shows = other[0] if badge.startswith("differs") else None
+        result.append(ProjectAgent(o.platform, o.name, o.path, badge, shows))
+    return result
+
+
+def candidates(found: AgentMap) -> list[Candidate]:
+    """Names with the same file in two or more projects and no global copy (ADR 0018 D4)."""
+    result: list[Candidate] = []
+    for (platform, name), same in sorted(_by_key(found).items()):
+        if any(m.scope == "global" for m in same):
+            continue
+        counts: dict[str, set[str | None]] = defaultdict(set)
+        for m in same:
+            counts[m.content_hash].add(m.project)
+        best = max(len(p) for p in counts.values())
+        if best > 1:
+            result.append(Candidate(platform, name, best))
+    return result
+
+
 # -- text and data of `scan` ------------------------------------------------------------------
 
 

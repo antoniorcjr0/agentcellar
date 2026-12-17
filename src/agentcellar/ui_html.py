@@ -13,7 +13,13 @@ from urllib.parse import quote
 from agentcellar import __version__
 
 DESCRIPTION_WIDTH = 120
-NAV = (("/", "Agents"), ("/pairs", "Pairs"), ("/status", "Status"), ("/setup", "Setup"))
+NAV = (
+    ("/", "Agents"),
+    ("/map", "Map"),
+    ("/pairs", "Pairs"),
+    ("/status", "Status"),
+    ("/setup", "Setup"),
+)
 
 
 class Html(str):
