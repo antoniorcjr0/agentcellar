@@ -1,0 +1,12 @@
+Environment
+  CLAUDE_CONFIG_DIR: not set
+  CODEX_HOME: not set
+Claude Code
+  <home>/.claude/agents (user): not found
+  <root>/repo/.claude/agents (project, current directory): not found
+Codex
+  <home>/.codex/agents (user): not found
+  <root>/repo/.codex/agents (project, current directory): 1 agent, not registered, trust: unknown
+  warning: Trust could not be read. Codex ignores the agents in this folder until the project is trusted. To trust it, run codex in the project and accept the prompt, or run codex exec --trust. AgentCellar does not change the Codex configuration.
+  note: verified (Codex 0.171.0, 2026-12-17): project folders are read recursively and from the repository root down; a project agent beats a personal one; the name field is the identity. Inferred: a root without .git, subfolders of the personal folder, the order among nested folders, trust set on a parent folder
+not read: managed settings, --agents, plugins

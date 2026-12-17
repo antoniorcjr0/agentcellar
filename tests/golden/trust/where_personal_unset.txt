@@ -1,0 +1,11 @@
+Environment
+  CLAUDE_CONFIG_DIR: not set
+  CODEX_HOME: not set
+Claude Code
+  <home>/.claude/agents (user): not found
+  <root>/work/.claude/agents (project, current directory): not found
+Codex
+  <home>/.codex/agents (user): 1 agent, not registered
+  <root>/work/.codex/agents (project, current directory) (inferred): not found
+  note: verified (Codex 0.171.0, 2026-12-17): project folders are read recursively and from the repository root down; a project agent beats a personal one; the name field is the identity. Inferred: a root without .git, subfolders of the personal folder, the order among nested folders, trust set on a parent folder
+not read: managed settings, --agents, plugins

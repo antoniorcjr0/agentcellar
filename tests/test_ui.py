@@ -1,6 +1,7 @@
 """The read-only web page (POC-06, ADR 0011). Fixture agents only; nothing outside tmp_path."""
 
 import ast
+import errno
 import html
 import http.client
 import inspect
@@ -1495,3 +1496,15 @@ def test_a_codex_duplicate_outside_the_model_claims_no_winner_on_the_page(env, m
     assert env.run("sources", "add", str(two))[0] == 0
     _, body = get("/", env.cellar)
     assert "duplicate name (which one loads: inferred)" in body and "shadowed" not in body
+
+
+def test_port_hint_never_passes_65535(monkeypatch, capsys):
+    def busy(port):
+        raise OSError(errno.EADDRINUSE, "in use")
+
+    monkeypatch.setattr(ui, "make_server", busy)
+    assert ui.run(65535, False) == 1
+    err = capsys.readouterr().err
+    assert "port 65535 is busy" in err and "65536" not in err
+    assert ui.run(8765, False) == 1
+    assert "--port 8766" in capsys.readouterr().err

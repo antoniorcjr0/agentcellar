@@ -1,0 +1,26 @@
+replicate claude 'code-reviewer' to codex
+source: <root>/claude/code-reviewer.md (a registered source, adopted first)
+
+steps:
+  1. adopt claude 'code-reviewer' from <root>/claude/code-reviewer.md into the cellar
+  2. create <root>/codexhome/agents/code-reviewer.toml
+
+fields:
+  FIELD        ACTION   TARGET                  REASON
+  name         carried  name                    same meaning
+  description  carried  description             same meaning
+  (body)       carried  developer_instructions  the Markdown body is the system prompt; copied unchanged
+
+warnings:
+  note: the target folder comes from CODEX_HOME
+
+similar agents on codex (the score only orders candidates):
+  RANK  SCORE   PLATFORM  PATH
+  1     0.5754  codex     <root>/codexhome/agents/p.toml
+
+files:
+  create <root>/cellar/history/agents/claude/code-reviewer--e08ba693bb6ad36a0cfc77cb678d2e638e4013f69c1e55a4d81768cd7d4d6a56/v1.json
+  create <root>/cellar/history/agents/claude/code-reviewer--e08ba693bb6ad36a0cfc77cb678d2e638e4013f69c1e55a4d81768cd7d4d6a56/v1.md
+  create <root>/cellar/agents/claude/code-reviewer--e08ba693bb6ad36a0cfc77cb678d2e638e4013f69c1e55a4d81768cd7d4d6a56.md
+  create <root>/codexhome/agents/code-reviewer.toml
+  create <root>/cellar/manifest.json

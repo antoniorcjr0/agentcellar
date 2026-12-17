@@ -150,9 +150,17 @@ def locate(env: Mapping[str, str], home: str, cwd: str, probe: Probe) -> Locatio
     seen: set[str] = set()
     chain, has_repo = _chain(cwd, probe)
     trust = probe.trust(chain[-1])
+    # The default personal folder is never a project folder, even when a variable moved the
+    # personal one elsewhere and the current directory is the home folder (POC-11 F1).
+    home_folders = {
+        tool: probe.resolve(
+            str(PurePath(home) / (".claude" if tool == "claude" else ".codex") / "agents")
+        )
+        for tool in TOOL_NAMES
+    }
     for tool, raw, reason, inferred in _candidates(env, home, chain, has_repo):
         path = probe.resolve(raw)
-        if path in seen:
+        if path in seen or (reason in ("project", "ancestor") and path == home_folders[tool]):
             continue
         seen.add(path)
         kind = probe.kind(path)
@@ -220,7 +228,8 @@ def codex_target_trust(
     if path.parts[-2:] != (".codex", "agents"):
         return None
     personal, _ = personal_agents_folder("codex", env, home)
-    if probe.resolve(personal) == probe.resolve(target):
+    default_home = str(PurePath(home) / ".codex" / "agents")
+    if probe.resolve(target) in (probe.resolve(personal), probe.resolve(default_home)):
         return None
     chain, _ = _chain(str(path.parent.parent), probe)
     return probe.trust(chain[-1])

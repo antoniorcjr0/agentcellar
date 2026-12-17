@@ -220,7 +220,8 @@ def run(port: int, open_browser: bool) -> int:
     except OSError as exc:
         reason = exc.strerror or str(exc)
         if exc.errno == errno.EADDRINUSE:
-            reason = f"port {port} is busy. Choose another with --port, e.g. --port {port + 1}"
+            hint = f", e.g. --port {port + 1}" if port < 65535 else ""
+            reason = f"port {port} is busy. Choose another with --port{hint}"
         print(f"error: cannot listen on {HOST}:{port}: {reason}", file=sys.stderr)
         return 1
     url = f"http://{HOST}:{server.server_address[1]}/"

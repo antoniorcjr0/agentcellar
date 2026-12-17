@@ -1,6 +1,7 @@
 """The default target of `replicate` follows CODEX_HOME and CLAUDE_CONFIG_DIR (POC-11 R1, R2)."""
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -132,14 +133,36 @@ def test_a_project_target_still_gets_the_warning(env, monkeypatch):
 # -- no fixed home path outside the locations model -------------------------------------------
 
 
+FIXED_FOLDER = re.compile(r"(?<![A-Za-z0-9-])\.(claude|codex)(?![A-Za-z0-9_-])")
+
+
 def test_no_fixed_tool_folder_outside_the_locations_model():
-    allowed = {"locations.py", "init_env.py"}
+    """Any string with a `.claude` or `.codex` path part, alone or inside a longer path or an
+    f-string, is a fixed tool folder. Docstrings and comments may name them."""
+    # mapping.py lists words to look for in an agent body; it builds no path
+    allowed = {"locations.py", "init_env.py", "mapping.py"}
     offenders = []
     for path in SRC.glob("*.py"):
         if path.name in allowed:
             continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docstrings = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+        }
+        for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if node.value in {".claude", ".codex"}:
+                if id(node) not in docstrings and FIXED_FOLDER.search(node.value):
                     offenders.append((path.name, node.lineno, node.value))
     assert offenders == []
+
+
+@pytest.mark.parametrize(
+    "text", [".codex", "~/.codex/agents", "{home}/.claude/agents", ".codex/agents", "x/.claude"]
+)
+def test_the_fixed_folder_pattern_catches_the_ways_to_build_a_path(text):
+    assert FIXED_FOLDER.search(text)
+    assert not FIXED_FOLDER.search("codex-home claude.md")

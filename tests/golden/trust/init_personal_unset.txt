@@ -1,0 +1,7 @@
+Found
+  folder <home>/.codex/agents (user): codex, 1 agent, 0 skipped
+  tools: skipped (--skip-mcp)
+
+Steps
+  1. register <home>/.codex/agents as a codex source (1 agent, 0 skipped)
+dry run: nothing changed

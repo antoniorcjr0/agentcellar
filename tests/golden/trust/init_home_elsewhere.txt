@@ -1,0 +1,5 @@
+Found
+  no agent folders
+  tools: skipped (--skip-mcp)
+
+nothing to do

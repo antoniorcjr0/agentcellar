@@ -1,0 +1,7 @@
+Found
+  folder <root>/codexhome/agents (env override): codex, 1 agent, 0 skipped
+  tools: skipped (--skip-mcp)
+
+Steps
+  1. register <root>/codexhome/agents as a codex source (1 agent, 0 skipped)
+dry run: nothing changed
