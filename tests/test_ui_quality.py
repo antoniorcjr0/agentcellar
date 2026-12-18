@@ -604,3 +604,91 @@ def test_the_list_counts_only_worktree_copies_not_other_projects(env):
     names = [r[0] for r in cells(body_of("/", env)) if r[0].startswith("shared")]
     assert sorted("+1 worktree copies" in n for n in names) == [False, True]
     assert not any("+2 worktree copies" in n for n in names)
+
+
+# -- ADR 0026: state of testing and the how-to ----------------------------------------------
+
+
+@pytest.fixture
+def solo(env) -> QWorld:
+    agents = make_folder(
+        env.root / "proj" / ".claude" / "agents",
+        {"solo.md": claude_text("solo", "Summarises meeting notes into short lists." + WHEN, BODY)},
+    )
+    assert env.run("sources", "add", str(agents))[0] == 0
+    return QWorld(env, agents)
+
+
+def test_banner_none_when_no_result_is_stored(solo):
+    body = body_of("/quality", solo.env)
+    assert '<section class="testing testing-none">' in body
+    assert "<strong>No quality test has ever been run here</strong>" in body
+    assert '<details id="how-to" open="open">' in body
+
+
+def test_banner_some_counts_agents_and_date(solo):
+    solo.routing("solo")
+    body = body_of("/quality", solo.env)
+    assert '<section class="testing testing-some">' in body
+    assert "<strong>Some agents were tested</strong>" in body
+    assert (
+        "1 of 1 agents have a routing result (L2) and 0 have a task result (L3). "
+        f"The latest run was on {DATE}." in body
+    )
+    assert '<details id="how-to">' in body  # closed
+
+
+def test_banner_stale_when_a_result_no_longer_matches(solo):
+    solo.routing("solo", sha="e" * 64)
+    body = body_of("/quality", solo.env)
+    assert '<section class="testing testing-stale">' in body
+    assert "<strong>Results are stale</strong>" in body
+    assert "testing-none" not in body and '<details id="how-to">' in body
+
+
+def test_banner_counts_a_distinct_agent_once(qw):
+    body = body_of("/quality", qw.env)
+    assert "2 of 4 agents have a routing result (L2) and 1 have a task result (L3)" in body
+    assert "testing-stale" in body  # the `stale` agent
+
+
+def test_howto_commands_are_valid_for_the_real_parser(solo):
+    from agentcellar.cli import build_parser
+
+    body = body_of("/quality", solo.env)
+    section = body.split('<details id="how-to"', 1)[1].split("</details>", 1)[0]
+    commands = re.findall(r"<code>(.*?)</code>", section)
+    assert len(commands) == 5
+    parser = build_parser()
+    for text in commands:
+        words = text.split()
+        if words[0].startswith("AGENTCELLAR_RUN_LIVE="):
+            assert words[0] == "AGENTCELLAR_RUN_LIVE=1"
+            words = words[1:]
+        assert words[0] == "agentcellar"
+        parser.parse_args(words[1:])  # exits with an error if the CLI would refuse it
+    assert f"at most {ui_quality.MAX_PROMPTS['claude']} prompts" in section
+    assert f"at most {ui_quality.MAX_RUNS} runs" in section
+
+
+def test_untested_panel_has_the_command_for_that_agent_and_a_link(qw):
+    body = body_of("/agent/claude/good", qw.env)
+    assert "<code>AGENTCELLAR_RUN_LIVE=1 agentcellar eval run good --tool claude</code>" in body
+    assert "<code>AGENTCELLAR_RUN_LIVE=1 agentcellar eval routing SET --live claude</code>" in body
+    assert 'href="/quality#how-to"' in body
+
+
+def test_untested_command_quotes_a_name_that_needs_it():
+    assert ui_quality._l3_command("my agent", "codex") == (
+        "AGENTCELLAR_RUN_LIVE=1 agentcellar eval run 'my agent' --tool codex"
+    )
+
+
+def test_level_legend_on_home_and_map_and_about_paragraph(qw):
+    for target in ("/", "/map"):
+        body = body_of(target, qw.env)
+        assert "Level = what was checked, not a score." in body, target
+        assert 'href="/quality#how-to"' in body
+    about = body_of("/quality/about", qw.env)
+    assert "<h2>Why most agents show no L2 or L3</h2>" in about
+    assert 'href="/quality#how-to"' in about

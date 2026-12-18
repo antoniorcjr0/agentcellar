@@ -41,6 +41,7 @@ NO_ROUTING = "no routing result stored"
 NO_TASKS = "no task result stored"
 BEYOND = "this version has no check for this level"
 NEVER = "never"
+TESTING_NONE, TESTING_SOME, TESTING_STALE = "none", "some", "stale"
 NONE = "none"  # in a filter: the same as `L0 not reached`
 LEVEL_FILTERS = (*LEVELS, NONE)
 RANK = {NOT_REACHED: 0, L0: 1, L1: 2, L2_LEVEL: 3, L3_LEVEL: 4}
@@ -217,6 +218,18 @@ class Overview:
     pairs: tuple[Pair, ...]
     divergent: tuple[Divergent, ...]
     stale: tuple[StaleResult, ...]
+
+
+@dataclass(frozen=True)
+class Testing:
+    """What was ever tested in this cellar, over distinct agents (ADR 0026)."""
+
+    state: str  # TESTING_NONE, TESTING_SOME or TESTING_STALE
+    total: int
+    with_l2: int
+    with_l3: int
+    stale: int
+    last: str  # the date of the latest stored run, or `never`
 
 
 # -- the ladder -------------------------------------------------------------------------------
@@ -537,6 +550,17 @@ def overview(report: Report, found: AgentMap) -> Overview:
         _divergent(found),
         tuple(stale),
     )
+
+
+def testing_of(report: Report, found: AgentMap) -> Testing:
+    """Whether any L2 or L3 result is stored for the distinct agents of `report`."""
+    agents, _ = distinct_agents(report, found)
+    with_l2 = sum(1 for a in agents if a.l2 is not None and a.l2.tools)
+    with_l3 = sum(1 for a in agents if a.l3 is not None and a.l3.tools)
+    stale = sum(1 for a in agents if _is_stale(a))
+    dates = [d for d in (last_date(a) for a in agents) if d != NEVER]
+    state = TESTING_STALE if stale else TESTING_SOME if with_l2 or with_l3 else TESTING_NONE
+    return Testing(state, len(agents), with_l2, with_l3, stale, max(dates) if dates else NEVER)
 
 
 def matches(row: Row, platform: str = "", level: str = "", rule: str = "", stale: str = "") -> bool:

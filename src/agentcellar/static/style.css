@@ -273,6 +273,12 @@ table.diff tr td.gap { background: var(--bg-band); }
 .ladder .rung.not-reached { background: var(--bg-bad); }
 .ladder .rung.not-measured { color: var(--text-muted); }
 .box { margin: var(--space-2) 0; padding: var(--space-1) var(--space-3); background: var(--bg-raised); border: 1px solid var(--line); }
+.testing { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-left: 6px solid var(--line); }
+.testing p { margin: 0; }
+.testing-none { background: var(--bg-info); color: var(--text); border-left-style: dashed; }
+.testing-some { background: var(--bg-ok); color: var(--text-ok); border-left-style: solid; }
+.testing-stale { background: var(--bg-warn); color: var(--text-warn); border-left-style: double; }
+#how-to pre { overflow-x: auto; }
 .bars { list-style: none; padding-left: 0; }
 .bars li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bars meter { max-width: 100%; }

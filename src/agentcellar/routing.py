@@ -24,6 +24,7 @@ MAX_ITEMS = 500
 MAX_PROMPT = 2000
 MIN_SIDE = 5
 MAX_PROMPTS = {"claude": 40, "codex": 30}  # live runs per tool, one per prompt
+RUN_LIVE_VARIABLE = "AGENTCELLAR_RUN_LIVE"  # kept here so the web page can name it (ADR 0026)
 # Heuristic (ours): 4 of 5, as integers so no float decides a level.
 RECALL_NUM, RECALL_DEN = 4, 5
 SAMPLE_SEED = 17

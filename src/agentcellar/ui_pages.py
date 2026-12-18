@@ -104,6 +104,10 @@ class Query:
     scope: str = ""  # "", "global" or "project": the Agents page (ADR 0025)
 
 
+HOWTO_URL = "/quality#how-to"
+HOWTO_TITLE = "How to run a quality test"
+
+
 @dataclass(frozen=True)
 class Levels:
     """The level of each agent as `check` computes it, for the list and the Map page."""
@@ -112,6 +116,19 @@ class Levels:
     by_path: dict[tuple[str, str], str]
     last_by_name: dict[tuple[str, str], str] = field(default_factory=dict)
     last_by_path: dict[tuple[str, str], str] = field(default_factory=dict)
+
+
+def level_legend(levels: Levels | None) -> Html:
+    """One line under the list or the map when a level shown is only L0 or L1 (ADR 0026 D3)."""
+    if levels is None or not {"L0", "L1"} & set(levels.by_path.values()):
+        return Html("")
+    return element(
+        "p",
+        "Level = what was checked, not a score. L2 and L3 appear after you run the tests: see ",
+        link(HOWTO_URL, HOWTO_TITLE),
+        ".",
+        cls="muted",
+    )
 
 
 # -- what is read ---------------------------------------------------------------------------

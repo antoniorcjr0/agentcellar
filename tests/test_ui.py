@@ -119,7 +119,10 @@ def crawl(home: Path) -> dict[str, str]:
         status, body = get(target, home)
         assert status == 200, target
         pages[target] = body
-        queue += [h for h in hrefs(body) if h.startswith("/") and not h.startswith("//")]
+        # a browser never sends the fragment of a link
+        queue += [
+            h.split("#")[0] for h in hrefs(body) if h.startswith("/") and not h.startswith("//")
+        ]
     return pages
 
 

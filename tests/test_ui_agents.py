@@ -81,7 +81,8 @@ def agent_rows(body: str) -> list[tuple[str, str, str]]:
 
 def block(body: str, name: str) -> str:
     found = re.search(
-        rf"<details[^>]*><summary>{name} .*?</details>(?=<details|<h2|<div class=\"scroll\"|$)",
+        rf"<details[^>]*><summary>{name} .*?</details>"
+        rf"(?=<details|<h2|<p class=\"muted\">Level|<div class=\"scroll\"|$)",
         body,
         re.S,
     )

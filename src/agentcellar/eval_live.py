@@ -26,11 +26,18 @@ import tomli_w
 from agentcellar.eval_files import WorkspaceFiles, copy_workspace, workspace_source
 from agentcellar.locations import CODEX_VAR, TOOL_FOLDERS
 from agentcellar.models import Agent
-from agentcellar.routing import MAX_PROMPTS, NONE, Item, PromptRun, outcome_of
+from agentcellar.routing import (
+    MAX_PROMPTS,
+    NONE,
+    RUN_LIVE_VARIABLE,
+    Item,
+    PromptRun,
+    outcome_of,
+)
 from agentcellar.tasks import MAX_RUNS, MAX_TEXT, Task, TaskRun, TaskSetError, Trial, grade_all
 from agentcellar.translate import tool_names
 
-VARIABLE = "AGENTCELLAR_RUN_LIVE"
+VARIABLE = RUN_LIVE_VARIABLE
 REFUSAL = f"not run: set {VARIABLE}=1 to run the real tools (a live run uses your plan quota)"
 VERSION_TIMEOUT = 60
 GIT_TIMEOUT = 60

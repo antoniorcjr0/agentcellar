@@ -22,20 +22,24 @@ from agentcellar.quality_view import (
     NEVER,
     NONE,
     REACHED,
+    TESTING_NONE,
+    TESTING_STALE,
     AgentQuality,
     L2Tool,
     L3Tool,
     Ladder,
     Overview,
     Row,
+    Testing,
     agent_quality,
     distinct_agents,
     last_date,
     matches,
     overview,
+    testing_of,
 )
-from agentcellar.routing import MAX_PROMPTS, StoredResult
-from agentcellar.tasks import StoredTasks
+from agentcellar.routing import MAX_PROMPTS, RUN_LIVE_VARIABLE, StoredResult
+from agentcellar.tasks import MAX_RUNS, StoredTasks
 from agentcellar.ui_html import (
     Html,
     Page,
@@ -52,7 +56,16 @@ from agentcellar.ui_html import (
     void,
 )
 from agentcellar.ui_map import map_of
-from agentcellar.ui_pages import Levels, Query, View, copies_marks, empty_state, select
+from agentcellar.ui_pages import (
+    HOWTO_TITLE,
+    HOWTO_URL,
+    Levels,
+    Query,
+    View,
+    copies_marks,
+    empty_state,
+    select,
+)
 
 NEVER_CHECKED = (
     "This agent is not among the registered sources, so it was never checked. Register its "
@@ -69,8 +82,20 @@ STALE_NOTE = (
 NOTHING_FOUND = "Nothing found: no L1 rule fired for this agent."
 NO_ROUTING_BOX = "No routing result is stored for this agent, so level L2 is not measured."
 NO_TASKS_BOX = "No task result is stored for this agent, so level L3 is not measured."
+BANNER = {
+    TESTING_NONE: "No quality test has ever been run here",
+    "some": "Some agents were tested",
+    TESTING_STALE: "Results are stale",
+}
+SET_EXAMPLE = (
+    '- {prompt: "Review the diff of my last commit", expect: code-reviewer}\n'
+    '- {prompt: "Summarise this meeting", expect: note-taker}\n'
+    '- {prompt: "What is the capital of France?", expect: none}'
+)
 UNREADABLE = "Unreadable result"
 QUOTA = "uses plan quota"
+LIVE = f"{RUN_LIVE_VARIABLE}=1"
+
 MAX_PAIRS = 100  # a page of every pair of a large cellar would be megabytes
 PROBLEM = re.compile(r"result (.*) left out: (.*)\Z", re.DOTALL)
 STALE_CLAIM = "stale: the agent file changed since this run; no level is claimed from it"
@@ -115,7 +140,7 @@ LEVEL_ROWS = (
         "Does the agent do its task well?",
         "a stored task result: tool, model, date, trials per task",
         "`eval run`, on your tasks and deterministic graders",
-        f"{QUOTA}, tasks times trials (at most 60 runs)",
+        f"{QUOTA}, tasks times trials (at most {MAX_RUNS} runs)",
         "heuristic (5 scored tasks, K of at least 3, mean pass rate 0.8)",
     ),
     (
@@ -209,12 +234,12 @@ def commands(name: str, platform: str) -> Html:
                 element("li", code(f"agentcellar check {quoted}"), " (free, no model)"),
                 element(
                     "li",
-                    code(f"AGENTCELLAR_RUN_LIVE=1 agentcellar eval routing SET --live {platform}"),
+                    code(f"{LIVE} agentcellar eval routing SET --live {platform}"),
                     f" ({QUOTA}; SET is your routing set file)",
                 ),
                 element(
                     "li",
-                    code(f"AGENTCELLAR_RUN_LIVE=1 agentcellar eval run {quoted} --tool {platform}"),
+                    code(f"{LIVE} agentcellar eval run {quoted} --tool {platform}"),
                     f" ({QUOTA})",
                 ),
             ),
@@ -382,6 +407,26 @@ def problem_lines(problems: Sequence[str]) -> Html:
 # -- the panel on the agent page --------------------------------------------------------------
 
 
+def _l2_command(platform: str) -> str:
+    return f"{LIVE} agentcellar eval routing SET --live {platform}"
+
+
+def _l3_command(name: str, platform: str) -> str:
+    return f"{LIVE} agentcellar eval run {shlex.quote(name)} --tool {platform}"
+
+
+def _untested(reason: str, command: str) -> Html:
+    return element(
+        "p",
+        reason,
+        " To measure it, copy this command: ",
+        code(command),
+        ". ",
+        link(HOWTO_URL, HOWTO_TITLE),
+        ".",
+    )
+
+
 def panel(q: AgentQuality, copies: int) -> Html:
     parts = [
         element("h2", "Quality"),
@@ -404,9 +449,9 @@ def panel(q: AgentQuality, copies: int) -> Html:
         element("h3", "Findings"),
         findings_table(q),
         element("h3", "Routing (level L2)"),
-        *([l2_box(t) for t in q.l2] or [element("p", NO_ROUTING_BOX)]),
+        *([l2_box(t) for t in q.l2] or [_untested(NO_ROUTING_BOX, _l2_command(q.platform))]),
         element("h3", "Tasks (level L3)"),
-        *([l3_box(t) for t in q.l3] or [element("p", NO_TASKS_BOX)]),
+        *([l3_box(t) for t in q.l3] or [_untested(NO_TASKS_BOX, _l3_command(q.name, q.platform))]),
         element("h3", "What this checks"),
         limits_list(),
         element("p", link("/quality/about", "About the levels, the claims and the sources")),
@@ -558,6 +603,112 @@ def _stale(o: Overview) -> Html:
     )
 
 
+def testing_banner(t: Testing) -> Html:
+    counts = (
+        f"{t.with_l2} of {t.total} agents have a routing result (L2) and {t.with_l3} have a task "
+        f"result (L3). The latest run was on {t.last}."
+    )
+    details = {
+        "none": (
+            "No agent has a stored routing result (L2) or task result (L3), so every level you "
+            "see here is only about the structure of the agent files. "
+            "Steps to run a test are below."
+        ),
+        "some": counts,
+        "stale": (
+            f"{t.stale} of {t.total} agents have a stored result that no longer matches the agent "
+            f"file, because the file changed after the run. Run the test again. {counts}"
+        ),
+    }[t.state]
+    return element(
+        "section",
+        element("p", element("strong", BANNER[t.state]), ". ", details),
+        cls=f"testing testing-{t.state}",
+    )
+
+
+def _step(title: str, commands_: Sequence[str], facts: Sequence[str], *extra: Html) -> Html:
+    return element(
+        "li",
+        element("strong", title),
+        *[element("p", code(c)) for c in commands_],
+        element("ul", *[element("li", f) for f in facts]),
+        *extra,
+    )
+
+
+def howto_section(t: Testing) -> Html:
+    claude, codex = MAX_PROMPTS["claude"], MAX_PROMPTS["codex"]
+    steps = element(
+        "ol",
+        _step(
+            "Check the structure of your agents",
+            ["agentcellar check"],
+            [
+                "Level: L0 and L1.",
+                "Measures: whether each agent file loads and follows the structure rules.",
+                "Cost: free, no model.",
+                "On this page: these levels are computed again each time you load the page, so "
+                "reload it after you edit an agent file.",
+            ],
+        ),
+        _step(
+            "Try your routing set without a model (baseline)",
+            ["agentcellar eval routing SET --offline"],
+            [
+                "Level: L2, baseline only.",
+                "Measures: which agent AgentCellar's own search would pick for each prompt.",
+                "Cost: free, no model.",
+                "SET is a YAML file with a list of items, each with a prompt and the agent "
+                "expected for it. Use none when no agent should be chosen.",
+                "On this page: nothing. The answer is printed in the terminal and is not stored.",
+            ],
+            element("pre", SET_EXAMPLE),
+        ),
+        _step(
+            "Run the routing test with the real tool",
+            [f"{LIVE} agentcellar eval routing SET --live claude"],
+            [
+                "Level: L2. Use codex instead of claude to test Codex.",
+                "Measures: whether the tool picks the right agent from its description.",
+                f"Cost: {QUOTA}, one run per prompt, at most {claude} prompts for Claude Code "
+                f"and {codex} for Codex.",
+                f"The variable {RUN_LIVE_VARIABLE}=1 is required, and the command asks you to "
+                "type y before it runs anything.",
+                "On this page: the result is stored; reload this page to see it.",
+            ],
+        ),
+        _step(
+            "Run tasks on one agent",
+            ["agentcellar eval init NAME", f"{LIVE} agentcellar eval run NAME --tool claude"],
+            [
+                "Level: L3. First edit the tasks.yml file that eval init creates.",
+                "Measures: whether the agent does your tasks well, judged by deterministic "
+                "graders (fixed checks on the output, no model judge).",
+                f"Cost: {QUOTA}, tasks times trials, at most {MAX_RUNS} runs; the command asks "
+                "you to type y before it runs anything.",
+                f"The variable {RUN_LIVE_VARIABLE}=1 is required.",
+                "On this page: the result is stored; reload this page and open the agent.",
+            ],
+        ),
+    )
+    gloss = element(
+        "p",
+        "Words used here: a level (L0 to L5) says what was checked, not how good an agent is. "
+        "L2 asks whether the right agent is chosen. Routing is that choice of an agent for a "
+        "prompt. L3 asks whether the agent does its task. A grader is a fixed rule that marks "
+        "the output as pass or fail. This page never runs anything; copy a command into a "
+        "terminal.",
+    )
+    return element(
+        "details",
+        element("summary", HOWTO_TITLE),
+        gloss,
+        steps,
+        **{"id": "how-to", **({"open": "open"} if t.state == TESTING_NONE else {})},
+    )
+
+
 def quality_page(view: View, home: Path, query: Query) -> Page:
     data = load(view, home)
     if not data.report.agents:
@@ -568,6 +719,7 @@ def quality_page(view: View, home: Path, query: Query) -> Page:
             empty_state(view),
         )
     o = overview(data.report, data.found)
+    testing = testing_of(data.report, data.found)
     rows = [r for r in o.rows if matches(r, query.platform, query.level, query.rule, query.stale)]
     table_part = (
         _agents_table(rows)
@@ -578,6 +730,8 @@ def quality_page(view: View, home: Path, query: Query) -> Page:
         "Quality",
         "/quality",
         element("h1", "Quality"),
+        testing_banner(testing),
+        howto_section(testing),
         element(
             "p",
             f"{o.total} {'agent' if o.total == 1 else 'agents'}{files_text(o)}. ",
@@ -646,6 +800,15 @@ def about_page() -> Page:
             "A result belongs to one version of the agent file: after an edit it is stale and the "
             "level falls back. Every number is a heuristic and is shown even when it is low. "
             "This version does not measure L4 and L5.",
+        ),
+        element("h2", "Why most agents show no L2 or L3"),
+        element(
+            "p",
+            "L2 and L3 come from tests that you run yourself, with your own prompts and tasks, "
+            "and they spend your plan. Nothing runs by itself, so until you run one an agent "
+            "shows only L0 or L1, which are about its file. ",
+            link(HOWTO_URL, HOWTO_TITLE),
+            ".",
         ),
         element("h2", "Sources"),
         element("ul", *sources),

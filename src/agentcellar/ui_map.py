@@ -53,6 +53,7 @@ from agentcellar.ui_pages import (
     claude_sources,
     empty_state,
     keeps,
+    level_legend,
     note_mark,
     problems_section,
     search_form,
@@ -175,9 +176,7 @@ def _level(levels: Levels | None, platform: str, path: str) -> list[Html]:
     return [Html(" "), level_mark(level, levels.last_by_path.get((platform, path), ""))]
 
 
-def _badge(
-    view: View, platform: str, text: str, other: Occurrence | None, extra: str = ""
-) -> Html:
+def _badge(view: View, platform: str, text: str, other: Occurrence | None, extra: str = "") -> Html:
     kind = {"identical to global": "ok", "only here": "none", "differs": "warn"}.get(
         text.split(" from")[0], "info"
     )
@@ -294,6 +293,7 @@ def map_page(view: View, query: Query, levels: Levels | None = None) -> Page:
         _filter_form(query),
         _global_band(view, found, query, levels),
         join([element("h2", "Projects"), projects]),
+        level_legend(levels),
         _candidates(view, found, query),
     )
 
@@ -642,7 +642,7 @@ def agents_page(view: View, found: AgentMap, query: Query, levels: Levels | None
         parts.append(search_results(view, query, _scopes(found)))
     else:
         parts += _blocks(look, found, query, groups, cellar_only)
-    parts += [problems_section(view), sources_section(view)]
+    parts += [level_legend(levels), problems_section(view), sources_section(view)]
     return page("Agents", "/", *parts)
 
 
