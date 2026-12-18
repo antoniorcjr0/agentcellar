@@ -34,7 +34,7 @@ AgentCellar keeps them in one place you control, with plain files, no database, 
 | **Keep** | Copy an agent into your own folder with numbered, restorable versions | `agentcellar adopt`, `history`, `restore` |
 | **Carry** | Translate an agent to the other tool, showing exactly what is carried and what is lost | `agentcellar replicate <name> --to codex` |
 | **Ask from your assistant** | An MCP server so Claude Code or Codex can look up and fetch agents | `agentcellar serve` |
-| **Look** | A read-only web page: agents, versions and diffs, a preview of each translation, status and setup | `agentcellar ui` |
+| **Look** | A read-only web page: agents grouped by scope (global, in a project, cellar only), versions and diffs, a preview of each translation, status and setup | `agentcellar ui` |
 
 ## How it fits together
 
