@@ -108,7 +108,15 @@ def test_panel_ladder_findings_and_footer(qw):
     assert 'href="/quality/about"' in body
     assert "this checks the structure of the agent file" in body
     assert "<code>agentcellar check warned</code>" in body
-    assert "<code>AGENTCELLAR_RUN_LIVE=1 agentcellar eval run warned --tool claude</code>" in body
+    assert (
+        "AGENTCELLAR_RUN_LIVE=1 agentcellar eval run warned --tool claude</code> (uses plan quota)"
+        in body
+    )
+
+
+def test_untested_panel_warns_about_quota_and_explains_set(qw):
+    body = body_of("/agent/claude/warned", qw.env)
+    assert "uses plan quota" in body and "SET is your routing set file" in body
 
 
 def test_panel_nothing_found_is_a_plain_message(env):

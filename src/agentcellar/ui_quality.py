@@ -95,6 +95,7 @@ SET_EXAMPLE = (
 )
 UNREADABLE = "Unreadable result"
 QUOTA = "uses plan quota"
+SET_HINT = "; SET is your routing set file"
 LIVE = f"{RUN_LIVE_VARIABLE}=1"
 
 MAX_PAIRS = 100  # a page of every pair of a large cellar would be megabytes
@@ -241,7 +242,7 @@ def commands(name: str, platform: str, l2: bool = True, l3: bool = True) -> Html
     items = [element("li", code(_check_command(name)), " (free, no model)")]
     if l2:
         items.append(
-            element("li", code(_l2_command(platform)), f" ({QUOTA}; SET is your routing set file)")
+            element("li", code(_l2_command(platform)), f" ({QUOTA}{SET_HINT})")
         )
     if l3:
         items.append(element("li", code(_l3_command(name, platform)), f" ({QUOTA})"))
@@ -414,13 +415,13 @@ def problem_lines(problems: Sequence[str]) -> Html:
 # -- the panel on the agent page --------------------------------------------------------------
 
 
-def _untested(reason: str, command: str) -> Html:
+def _untested(reason: str, command: str, hint: str = "") -> Html:
     return element(
         "p",
         reason,
         " To measure it, copy this command: ",
         code(command),
-        ". ",
+        f" ({QUOTA}{hint}). ",
         link(HOWTO_URL, HOWTO_TITLE),
         ".",
     )
@@ -448,7 +449,10 @@ def panel(q: AgentQuality, copies: int) -> Html:
         element("h3", "Findings"),
         findings_table(q),
         element("h3", "Routing (level L2)"),
-        *([l2_box(t) for t in q.l2] or [_untested(NO_ROUTING_BOX, _l2_command(q.platform))]),
+        *(
+            [l2_box(t) for t in q.l2]
+            or [_untested(NO_ROUTING_BOX, _l2_command(q.platform), SET_HINT)]
+        ),
         element("h3", "Tasks (level L3)"),
         *([l3_box(t) for t in q.l3] or [_untested(NO_TASKS_BOX, _l3_command(q.name, q.platform))]),
         element("h3", "What this checks"),
