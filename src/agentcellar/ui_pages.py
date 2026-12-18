@@ -112,7 +112,6 @@ class Levels:
     by_path: dict[tuple[str, str], str]
     last_by_name: dict[tuple[str, str], str] = field(default_factory=dict)
     last_by_path: dict[tuple[str, str], str] = field(default_factory=dict)
-    copies_by_path: dict[tuple[str, str], int] = field(default_factory=dict)  # worktree files
 
 
 # -- what is read ---------------------------------------------------------------------------

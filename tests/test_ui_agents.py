@@ -13,7 +13,7 @@ from test_ui_map import project, register, worktree
 
 STATIC = Path(ui_map.__file__).parent / "static"
 HEADLINE = (
-    "8 distinct agents: 3 global, 6 in projects (1 also global) in 2 projects "
+    "7 distinct agents: 3 global, 6 in projects (1 also global) in 2 projects "
     "(12 files counting worktree copies)"
 )
 
@@ -146,9 +146,33 @@ def test_worktree_copies_fold(scoped):
 def test_also_global_markers_both_sides(scoped):
     body = home_body(scoped)
     global_part = body.split("<h2>Only in a project</h2>")[0]
-    assert re.search(r">shared</a>.*?also in 1 project\(s\)", global_part, re.S)
+    assert re.search(r">shared</a>.*?also in 1 project\(s\): 1 identical", global_part, re.S)
     assert "also in" not in re.search(r">g-only</a>.*?</tr>", global_part, re.S).group(0)
     assert re.search(r">shared</a>.*?identical to global", block(body, "alpha"), re.S)
+
+
+def test_drifted_marked_both_sides(env):
+    base = env.root / "work"
+    user = make_folder(
+        env.home / ".claude" / "agents", {"drift.md": claude_text("drift", "Global version.")}
+    )
+    copy = claude_text("drift", "Project version.")
+    one = project(base, "one", {"drift.md": copy})
+    two = project(base, "two", {"drift.md": copy})
+    register(env, user, one, two)
+    body = home_body(env)
+    global_part = body.split("<h2>Only in a project</h2>")[0]
+    assert re.search(r">drift</a>.*?also in 2 project\(s\): 2 differs", global_part, re.S)
+    for name in ("one", "two"):
+        assert "identical in 2 projects, differs from global" in block(body, name)
+
+
+def test_headline_no_agent_on_map(env):
+    register(env, make_folder(env.root / "loose", {"stay.md": claude_text("stay")}))
+    body = home_body(env)
+    assert '<p class="counts">No agents placed on the map: 0 global, 0 in projects' in body
+    assert "0 distinct" not in body
+    assert "Other registered folders" in body
 
 
 def test_every_row_has_a_scope_badge(scoped):

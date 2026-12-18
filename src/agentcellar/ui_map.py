@@ -90,8 +90,11 @@ def _registered(view: View) -> set[tuple[str, str]]:
     return {(a.platform, a.name) for a in view.loaded}
 
 
-def _name(view: View, platform: str, name: str) -> Html:
-    if (platform, name) in _registered(view) or (platform, name) in view.resolution.state:
+def _name(view: View, platform: str, name: str, cellared: bool = False) -> Html:
+    """Link a name the page can open; `cellared` also links a name only in the cellar (`/` only)."""
+    if (platform, name) in _registered(view) or (
+        cellared and (platform, name) in view.resolution.state
+    ):
         return link(agent_url(platform, name), shown(name))
     return element("span", shown(name))
 
@@ -172,12 +175,14 @@ def _level(levels: Levels | None, platform: str, path: str) -> list[Html]:
     return [Html(" "), level_mark(level, levels.last_by_path.get((platform, path), ""))]
 
 
-def _badge(view: View, platform: str, text: str, other: Occurrence | None) -> Html:
+def _badge(
+    view: View, platform: str, text: str, other: Occurrence | None, extra: str = ""
+) -> Html:
     kind = {"identical to global": "ok", "only here": "none", "differs": "warn"}.get(
         text.split(" from")[0], "info"
     )
     if other is None:
-        return mark(text, kind)
+        return mark(text + extra, kind)
     where = text.removeprefix("differs from ")
     return element(
         "span",
@@ -185,6 +190,7 @@ def _badge(view: View, platform: str, text: str, other: Occurrence | None) -> Ht
         link(agent_url(platform, other.name), shown(where))
         if (platform, other.name) in _registered(view)
         else shown(where),
+        extra,
         cls=f"mark {kind} wrap",
     )
 
@@ -392,7 +398,7 @@ def _agent_table(look: _Look, rows: list[_Row]) -> Html:
     for row in rows:
         key = (row.platform, row.name)
         agent = look.by_path.get((row.platform, row.path)) or look.by_name.get(key)
-        name_parts: list[Html] = [_name(look.view, row.platform, row.name)]
+        name_parts: list[Html] = [_name(look.view, row.platform, row.name, True)]
         if row.show_path:
             name_parts.append(element("div", code(shown(row.path)), cls="muted"))
         if row.folded:
@@ -431,11 +437,21 @@ def _kept_rows(look: _Look, rows: list[_Row], query: Query) -> list[_Row]:
     )
 
 
+def _also_in(hashes: list[str], global_hash: str) -> Html | None:
+    """The project copies of a global agent, in the `/map` words: identical and differs."""
+    if not hashes:
+        return None
+    same = sum(h == global_hash for h in hashes)
+    pairs = ((same, "identical"), (len(hashes) - same, "differs"))
+    parts = ", ".join(f"{n} {word}" for n, word in pairs if n)
+    return mark(f"also in {len(hashes)} project(s): {parts}", "info")
+
+
 def _global_blocks(look: _Look, found: AgentMap, query: Query) -> list[Html]:
-    homes: dict[tuple[Platform, str], set[str]] = defaultdict(set)
+    homes: dict[tuple[Platform, str], list[str]] = defaultdict(list)
     for o in found.occurrences:
-        if o.scope == "project" and o.role == "canonical" and o.project:
-            homes[(o.platform, o.name)].add(o.project)
+        if o.scope == "project" and o.role == "canonical":
+            homes[(o.platform, o.name)].append(o.content_hash)
     blocks: list[Html] = []
     for g in found.globals:
         if query.platform and g.platform != query.platform:
@@ -446,9 +462,7 @@ def _global_blocks(look: _Look, found: AgentMap, query: Query) -> list[Html]:
                 o.name,
                 o.path,
                 "global",
-                mark(f"also in {len(homes[o.platform, o.name])} project(s)", "info")
-                if homes.get((o.platform, o.name))
-                else None,
+                _also_in(homes.get((o.platform, o.name), []), o.content_hash),
             )
             for o in found.occurrences
             if o.scope == "global"
@@ -476,13 +490,23 @@ def _project_rows(
     folded: dict[str, list[str]] = defaultdict(list)
     for copy_path, canonical in folds.items():
         folded[canonical].append(copy_path)
+    global_keys = {(o.platform, o.name) for o in found.occurrences if o.scope == "global"}
     rows = [
         _Row(
             a.platform,
             a.name,
             a.path,
             "project",
-            _badge(view, a.platform, a.badge, a.other),
+            _badge(
+                view,
+                a.platform,
+                a.badge,
+                a.other,
+                ", differs from global"
+                if (a.platform, a.name) in global_keys
+                and a.badge not in ("identical to global", "differs from global")
+                else "",
+            ),
             tuple(sorted(folded.get(a.path, ()))),
         )
         for a in project_agents(found, project)
@@ -554,22 +578,23 @@ def _cellar_only(look: _Look, found: AgentMap) -> list[_Row]:
 
 def _headline(found: AgentMap) -> str:
     counts = map_counts(found)
-    everywhere = {(o.platform, o.name) for o in found.occurrences if o.scope == "global"}
-    also = sum(
-        o.scope == "project" and o.role == "canonical" and (o.platform, o.name) in everywhere
-        for o in found.occurrences
-    )
-    distinct = counts.global_agents + counts.project_agents - also
+    counted = [o for o in found.occurrences if o.scope == "global" or o.role == "canonical"]
+    everywhere = {(o.platform, o.name) for o in counted if o.scope == "global"}
+    also = sum(o.scope == "project" and (o.platform, o.name) in everywhere for o in counted)
+    distinct = len({(o.platform, o.name) for o in counted})
+    lead = f"{distinct} distinct agents" if distinct else "No agents placed on the map"
     return (
-        f"{distinct} distinct agents: {counts.global_agents} global, {counts.project_agents} in "
+        f"{lead}: {counts.global_agents} global, {counts.project_agents} in "
         f"projects ({also} also global) in {counts.projects} projects "
         f"({len(found.occurrences)} files counting worktree copies)"
     )
 
 
-def _also_listed(look: _Look, found: AgentMap) -> list[Html]:
-    others = sum(len(rows) for _, rows in _other_groups(look, found))
-    only = len(_cellar_only(look, found))
+def _also_listed(
+    look: _Look, groups: list[tuple[str, list[_Row]]], cellar_only: list[_Row]
+) -> list[Html]:
+    others = sum(len(rows) for _, rows in groups)
+    only = len(cellar_only)
     if not others and not only:
         return []
     text = (
@@ -589,10 +614,11 @@ def _scopes(found: AgentMap) -> dict[tuple[str, str], tuple[str, ...]]:
 def agents_page(view: View, found: AgentMap, query: Query, levels: Levels | None = None) -> Page:
     """`/`: the agents grouped by scope, from the map built once for this request (ADR 0025)."""
     look = _look(view, levels)
+    groups, cellar_only = _other_groups(look, found), _cellar_only(look, found)
     parts: list[Html] = [
         element("h1", "Agents"),
         element("p", _headline(found), cls="counts"),
-        *_also_listed(look, found),
+        *_also_listed(look, groups, cellar_only),
         element(
             "p",
             "Only registered folders and your user folders appear here. A project folder that is "
@@ -615,12 +641,18 @@ def agents_page(view: View, found: AgentMap, query: Query, levels: Levels | None
     elif query.q:
         parts.append(search_results(view, query, _scopes(found)))
     else:
-        parts += _blocks(look, found, query)
+        parts += _blocks(look, found, query, groups, cellar_only)
     parts += [problems_section(view), sources_section(view)]
     return page("Agents", "/", *parts)
 
 
-def _blocks(look: _Look, found: AgentMap, query: Query) -> list[Html]:
+def _blocks(
+    look: _Look,
+    found: AgentMap,
+    query: Query,
+    groups: list[tuple[str, list[_Row]]],
+    cellar_only: list[_Row],
+) -> list[Html]:
     parts: list[Html] = []
     if query.scope in ("", "global") and (blocks := _global_blocks(look, found, query)):
         parts += [element("h2", "Available everywhere (global)"), *blocks]
@@ -629,12 +661,12 @@ def _blocks(look: _Look, found: AgentMap, query: Query) -> list[Html]:
     if not query.scope:
         others = [
             join([element("h3", code(shown(path)), f" ({len(rows)})"), _agent_table(look, rows)])
-            for path, found_rows in _other_groups(look, found)
+            for path, found_rows in groups
             if (rows := _kept_rows(look, found_rows, query))
         ]
         if others:
             parts += [element("h2", "Other registered folders"), *others]
-        if rows := _kept_rows(look, _cellar_only(look, found), query):
+        if rows := _kept_rows(look, cellar_only, query):
             parts += [element("h2", "In the cellar only"), _agent_table(look, rows)]
     if not parts:
         parts.append(
