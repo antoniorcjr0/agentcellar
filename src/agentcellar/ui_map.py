@@ -176,7 +176,9 @@ def _level(levels: Levels | None, platform: str, path: str) -> list[Html]:
     return [Html(" "), level_mark(level, levels.last_by_path.get((platform, path), ""))]
 
 
-def _badge(view: View, platform: str, text: str, other: Occurrence | None, extra: str = "") -> Html:
+def _badge(
+    view: View, platform: str, text: str, other: Occurrence | None, extra: str = ""
+) -> Html:
     kind = {"identical to global": "ok", "only here": "none", "differs": "warn"}.get(
         text.split(" from")[0], "info"
     )

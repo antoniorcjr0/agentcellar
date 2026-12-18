@@ -108,10 +108,7 @@ def test_panel_ladder_findings_and_footer(qw):
     assert 'href="/quality/about"' in body
     assert "this checks the structure of the agent file" in body
     assert "<code>agentcellar check warned</code>" in body
-    assert (
-        "AGENTCELLAR_RUN_LIVE=1 agentcellar eval run warned --tool claude</code> (uses plan quota)"
-        in body
-    )
+    assert "<code>AGENTCELLAR_RUN_LIVE=1 agentcellar eval run warned --tool claude</code>" in body
 
 
 def test_panel_nothing_found_is_a_plain_message(env):
@@ -323,6 +320,13 @@ def test_state_no_agents(env):
     body = body_of("/quality", env)
     assert "No sources are registered." in body and "agentcellar sources add PATH" in body
     assert "<meter" not in body
+
+
+def test_state_no_agents_shows_the_none_banner_and_the_open_howto(env):
+    body = body_of("/quality", env)
+    assert '<section class="testing testing-none">' in body
+    assert '<details id="how-to" open="open">' in body
+    assert "No sources are registered." in body
 
 
 def test_state_no_agents_found_in_a_source(env):
@@ -676,6 +680,13 @@ def test_untested_panel_has_the_command_for_that_agent_and_a_link(qw):
     assert "<code>AGENTCELLAR_RUN_LIVE=1 agentcellar eval run good --tool claude</code>" in body
     assert "<code>AGENTCELLAR_RUN_LIVE=1 agentcellar eval routing SET --live claude</code>" in body
     assert 'href="/quality#how-to"' in body
+
+
+def test_panel_does_not_print_an_untested_command_twice(qw):
+    body = body_of("/agent/claude/good", qw.env)
+    assert body.count("agentcellar eval run good --tool claude") == 1
+    assert body.count("agentcellar eval routing SET --live claude") == 1
+    assert "<code>agentcellar check good</code>" in body
 
 
 def test_untested_command_quotes_a_name_that_needs_it():

@@ -23,6 +23,7 @@ from agentcellar.quality_view import (
     NONE,
     REACHED,
     TESTING_NONE,
+    TESTING_SOME,
     TESTING_STALE,
     AgentQuality,
     L2Tool,
@@ -84,7 +85,7 @@ NO_ROUTING_BOX = "No routing result is stored for this agent, so level L2 is not
 NO_TASKS_BOX = "No task result is stored for this agent, so level L3 is not measured."
 BANNER = {
     TESTING_NONE: "No quality test has ever been run here",
-    "some": "Some agents were tested",
+    TESTING_SOME: "Some agents were tested",
     TESTING_STALE: "Results are stale",
 }
 SET_EXAMPLE = (
@@ -223,26 +224,32 @@ def level_map(view: View, home: Path) -> Levels:
 # -- pieces -----------------------------------------------------------------------------------
 
 
-def commands(name: str, platform: str) -> Html:
-    quoted = shlex.quote(name)
+def _check_command(name: str = "") -> str:
+    return f"agentcellar check {shlex.quote(name)}" if name else "agentcellar check"
+
+
+def _l2_command(platform: str) -> str:
+    return f"{LIVE} agentcellar eval routing SET --live {platform}"
+
+
+def _l3_command(name: str, platform: str) -> str:
+    return f"{LIVE} agentcellar eval run {shlex.quote(name)} --tool {platform}"
+
+
+def commands(name: str, platform: str, l2: bool = True, l3: bool = True) -> Html:
+    """Copyable commands for one agent; `l2`, `l3` are False when the panel shows them already."""
+    items = [element("li", code(_check_command(name)), " (free, no model)")]
+    if l2:
+        items.append(
+            element("li", code(_l2_command(platform)), f" ({QUOTA}; SET is your routing set file)")
+        )
+    if l3:
+        items.append(element("li", code(_l3_command(name, platform)), f" ({QUOTA})"))
     return join(
         [
             element("h3", "Commands to copy"),
             element("p", "The page runs nothing. Copy a command into a terminal.", cls="muted"),
-            element(
-                "ul",
-                element("li", code(f"agentcellar check {quoted}"), " (free, no model)"),
-                element(
-                    "li",
-                    code(f"{LIVE} agentcellar eval routing SET --live {platform}"),
-                    f" ({QUOTA}; SET is your routing set file)",
-                ),
-                element(
-                    "li",
-                    code(f"{LIVE} agentcellar eval run {quoted} --tool {platform}"),
-                    f" ({QUOTA})",
-                ),
-            ),
+            element("ul", *items),
         ]
     )
 
@@ -407,14 +414,6 @@ def problem_lines(problems: Sequence[str]) -> Html:
 # -- the panel on the agent page --------------------------------------------------------------
 
 
-def _l2_command(platform: str) -> str:
-    return f"{LIVE} agentcellar eval routing SET --live {platform}"
-
-
-def _l3_command(name: str, platform: str) -> str:
-    return f"{LIVE} agentcellar eval run {shlex.quote(name)} --tool {platform}"
-
-
 def _untested(reason: str, command: str) -> Html:
     return element(
         "p",
@@ -455,7 +454,7 @@ def panel(q: AgentQuality, copies: int) -> Html:
         element("h3", "What this checks"),
         limits_list(),
         element("p", link("/quality/about", "About the levels, the claims and the sources")),
-        commands(q.name, q.platform),
+        commands(q.name, q.platform, l2=bool(q.l2), l3=bool(q.l3)),
     ]
     return element("section", *parts, cls="quality")
 
@@ -643,7 +642,7 @@ def howto_section(t: Testing) -> Html:
         "ol",
         _step(
             "Check the structure of your agents",
-            ["agentcellar check"],
+            [_check_command()],
             [
                 "Level: L0 and L1.",
                 "Measures: whether each agent file loads and follows the structure rules.",
@@ -667,7 +666,7 @@ def howto_section(t: Testing) -> Html:
         ),
         _step(
             "Run the routing test with the real tool",
-            [f"{LIVE} agentcellar eval routing SET --live claude"],
+            [_l2_command("claude")],
             [
                 "Level: L2. Use codex instead of claude to test Codex.",
                 "Measures: whether the tool picks the right agent from its description.",
@@ -680,7 +679,7 @@ def howto_section(t: Testing) -> Html:
         ),
         _step(
             "Run tasks on one agent",
-            ["agentcellar eval init NAME", f"{LIVE} agentcellar eval run NAME --tool claude"],
+            ["agentcellar eval init NAME", _l3_command("NAME", "claude")],
             [
                 "Level: L3. First edit the tasks.yml file that eval init creates.",
                 "Measures: whether the agent does your tasks well, judged by deterministic "
@@ -711,15 +710,17 @@ def howto_section(t: Testing) -> Html:
 
 def quality_page(view: View, home: Path, query: Query) -> Page:
     data = load(view, home)
+    testing = testing_of(data.report, data.found)
     if not data.report.agents:
         return page(
             "Quality",
             "/quality",
             element("h1", "Quality"),
+            testing_banner(testing),
+            howto_section(testing),
             empty_state(view),
         )
     o = overview(data.report, data.found)
-    testing = testing_of(data.report, data.found)
     rows = [r for r in o.rows if matches(r, query.platform, query.level, query.rule, query.stale)]
     table_part = (
         _agents_table(rows)
