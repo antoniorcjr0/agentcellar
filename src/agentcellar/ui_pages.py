@@ -111,6 +111,7 @@ class Levels:
     by_path: dict[tuple[str, str], str]
     last_by_name: dict[tuple[str, str], str] = field(default_factory=dict)
     last_by_path: dict[tuple[str, str], str] = field(default_factory=dict)
+    copies_by_name: dict[tuple[str, str], int] = field(default_factory=dict)  # files per agent
 
 
 # -- what is read ---------------------------------------------------------------------------
@@ -272,6 +273,10 @@ def note_mark(note: str) -> Html:
     return mark(note, kind)
 
 
+def copies_marks(copies: int) -> list[Html]:
+    return [Html(" "), mark(f"{copies} copies", "info")] if copies > 1 else []
+
+
 def rows_table(rows: list[Row], levels: Levels | None = None) -> Html:
     cells: list[list[object]] = [
         [
@@ -285,9 +290,16 @@ def rows_table(rows: list[Row], levels: Levels | None = None) -> Html:
             ),
             *(
                 [
-                    level_mark(
-                        levels.by_name[r.agent.platform, r.agent.name],
-                        levels.last_by_name.get((r.agent.platform, r.agent.name), ""),
+                    join(
+                        [
+                            level_mark(
+                                levels.by_name[r.agent.platform, r.agent.name],
+                                levels.last_by_name.get((r.agent.platform, r.agent.name), ""),
+                            )
+                        ]
+                        + copies_marks(
+                            levels.copies_by_name.get((r.agent.platform, r.agent.name), 1)
+                        )
                     )
                 ]
                 if levels and (r.agent.platform, r.agent.name) in levels.by_name

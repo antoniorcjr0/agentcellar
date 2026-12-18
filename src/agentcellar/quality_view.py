@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from agentcellar.agent_map import AgentMap, shown
+from agentcellar.agent_map import AgentMap, shown, worktree_folds
 from agentcellar.quality import (
     L0,
     L1,
@@ -179,6 +179,7 @@ class Row:
     last: str
     stale: bool
     rules: tuple[str, ...]
+    copies: int = 1  # the files that hold this agent in worktrees of one project, itself included
 
 
 @dataclass(frozen=True)
@@ -208,7 +209,8 @@ class RuleCount:
 
 @dataclass(frozen=True)
 class Overview:
-    total: int
+    total: int  # distinct agents
+    files: int  # agent files, worktree copies included
     counts: tuple[tuple[str, int], ...]
     rows: tuple[Row, ...]
     ranking: tuple[RuleCount, ...]
@@ -464,7 +466,7 @@ def agent_quality(
 # -- all agents -------------------------------------------------------------------------------
 
 
-def _row(a: AgentResult, scope: str) -> Row:
+def _row(a: AgentResult, scope: str, copies: int = 1) -> Row:
     return Row(
         a.platform,
         a.name,
@@ -475,11 +477,12 @@ def _row(a: AgentResult, scope: str) -> Row:
         last_date(a),
         _is_stale(a),
         tuple(sorted({f.rule.id for f in a.findings})),
+        copies,
     )
 
 
-def _ranking(report: Report) -> tuple[RuleCount, ...]:
-    findings = [f for a in report.agents for f in a.findings] + [
+def _ranking(agents: Sequence[AgentResult], report: Report) -> tuple[RuleCount, ...]:
+    findings = [f for a in agents for f in a.findings] + [
         n.finding for n in report.not_loaded if n.finding
     ]
     counts = Counter(f.rule.id for f in findings)
@@ -502,25 +505,34 @@ def _divergent(found: AgentMap) -> tuple[Divergent, ...]:
     )
 
 
+def distinct_agents(report: Report, found: AgentMap) -> tuple[list[AgentResult], Counter[str]]:
+    """The agents of `report` without their identical worktree copies, and the files per path."""
+    folds = worktree_folds(found)
+    files: Counter[str] = Counter(folds.get(a.path, a.path) for a in report.agents)
+    return [a for a in report.agents if a.path not in folds], files
+
+
 def overview(report: Report, found: AgentMap) -> Overview:
     scopes = {o.path: o.scope for o in found.occurrences}
+    agents, files = distinct_agents(report, found)
     rows = sorted(
-        (_row(a, scopes.get(a.path, "not on the map")) for a in report.agents),
+        (_row(a, scopes.get(a.path, "not on the map"), files[a.path]) for a in agents),
         key=lambda r: (RANK[r.level], -r.warnings, r.platform, r.name, r.path),
     )
-    by_level = Counter(a.level for a in report.agents)
+    by_level = Counter(a.level for a in agents)
     stale = [
         StaleResult(a.platform, a.name, kind, t.tool, t.date)
-        for a in report.agents
+        for a in agents
         for kind, tools in (("L2", a.l2.tools if a.l2 else ()), ("L3", a.l3.tools if a.l3 else ()))
         for t in tools
         if t.state == STALE
     ]
     return Overview(
+        len(agents),
         len(report.agents),
         tuple((level, by_level[level]) for level in LEVELS),
         tuple(rows),
-        _ranking(report),
+        _ranking(agents, report),
         report.pairs,
         _divergent(found),
         tuple(stale),

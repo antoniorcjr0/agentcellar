@@ -17,6 +17,7 @@ MIN_DESCRIPTION = 30
 MIN_INSTRUCTIONS = 200
 MAX_INSTRUCTIONS = 20_000
 COMPETE_JACCARD = 0.6
+MIN_CONTENT_WORDS = 6
 # Level L3 (ADR 0022), `heuristic`: the rate is 4 of 5, as integers so no float decides a level.
 L3_MIN_TASKS = 5
 L3_MIN_TRIALS = 3
@@ -67,9 +68,12 @@ RULES: tuple[Rule, ...] = (
         "description does not say when to use the agent",
         "warn",
         "heuristic",
-        "Claude Code uses the description to decide when to delegate, and this one has no hint "
-        "of when to use the agent.",
-        'Add a sentence such as "Use proactively after code changes".',
+        "Claude Code uses the description to decide when to delegate. This one has no wording "
+        f"of when to use the agent (`use when`, `use proactively`, `quando` and similar) and "
+        f"fewer than {MIN_CONTENT_WORDS} content words besides the name, so it does not say "
+        "what the agent is for either.",
+        'Say what the agent is for, or add a sentence such as "Use proactively after code '
+        'changes".',
         CLAUDE_PAGE,
         CHECKED,
     ),
@@ -107,8 +111,9 @@ RULES: tuple[Rule, ...] = (
         "may compete with another agent",
         "warn",
         "heuristic",
-        "Two agents on one platform have descriptions that share most of their words, so they "
-        "may compete for the same tasks.",
+        "Two differently named agents on one platform have descriptions that share most of their "
+        "words, so they may compete for the same tasks. Copies of one name are not compared "
+        "(identical ones are one agent; different ones are Q07).",
         "Say in each description what is different about it, or merge the two.",
     ),
     Rule(

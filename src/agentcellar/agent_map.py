@@ -329,6 +329,24 @@ def project_agents(found: AgentMap, project: Project) -> list[ProjectAgent]:
     return result
 
 
+def worktree_folds(found: AgentMap) -> dict[str, str]:
+    """Path of each identical worktree copy -> path of the canonical copy of the same agent in the
+    same project, so a page can count the agent once. A copy that differs, or that has no canonical
+    copy, is not folded: it is a different file the user should see."""
+    canonical = {
+        (o.project, o.platform, o.name): o.path
+        for o in found.occurrences
+        if o.role == "canonical" and o.project is not None
+    }
+    return {
+        o.path: canonical[key]
+        for o in found.occurrences
+        if o.role == "worktree_copy"
+        and o.relation == "identical"
+        and (key := (o.project, o.platform, o.name)) in canonical
+    }
+
+
 def candidates(found: AgentMap) -> list[Candidate]:
     """Names with the same file in two or more projects and no global copy (ADR 0018 D4)."""
     result: list[Candidate] = []

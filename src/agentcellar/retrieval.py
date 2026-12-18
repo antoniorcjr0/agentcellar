@@ -28,6 +28,10 @@ def tokenize(text: str) -> list[str]:
 
 # Words that say what an agent is, not what it is for. They never make a candidate relevant alone.
 GENERIC_TERMS = frozenset("agent agents assistant help helper task tasks use using work".split())
+# Words of a small edit ("fix the typo in the README"). When half or more of a query is made of
+# them, a hit also needs a second term in its text: one incidental word such as "readme" in a
+# description does not make an agent the right one for a chore (heuristic, ADR 0024).
+CHORE_TERMS = frozenset("fix typo typos rename variable variables update edit tweak".split())
 GATE_FIELDS = ("name", "description")
 SPAN_SLACK = 2
 
@@ -52,7 +56,9 @@ def apply_floor(
 ) -> list[tuple[int, float]]:
     """The relevance floor (I12), applied to the hits of a retriever.
 
-    A hit is strong when a non-generic query term is a whole token of its name or description.
+    A hit is strong when a non-generic query term is a whole token of its name or description;
+    when half or more of the terms are `CHORE_TERMS`, it must also hold a second term in its
+    instructions or there.
     When at least one hit is strong, every hit stays (weaker ones ride along, ranked below). When
     none is, a hit stays only if every non-generic query term occurs close together in its
     instructions (within `SPAN_SLACK` extra words), so scattered common words in a long text do
@@ -61,10 +67,13 @@ def apply_floor(
     wanted = {t for t in query_tokens if t not in GENERIC_TERMS}
     if not wanted:
         return []
+    chore = 2 * len(wanted & CHORE_TERMS) >= len(wanted)
     for index, _ in hits:
         tokens = {t for name in GATE_FIELDS for t in tokenize(fields[index].get(name, ""))}
         if wanted & tokens:
-            return list(hits)
+            anywhere = tokens | set(tokenize(fields[index].get("instructions", "")))
+            if not chore or len(wanted & anywhere) >= 2:
+                return list(hits)
     kept = []
     for index, score in hits:
         span = _span(tokenize(fields[index].get("instructions", "")), wanted)

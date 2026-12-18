@@ -68,3 +68,35 @@ def test_the_explanation_still_names_the_words_that_matched():
         ("name", ("cv",)),
         ("description", ("analyze",)),
     ]
+
+
+CHORES = [
+    make_agent(
+        "illustrator",
+        "Draws icons and diagrams. Keep a README in each asset folder.",
+        "Draw the picture, export it, and write the README of the asset folder.",
+    ),
+    make_agent(
+        "qa-checker",
+        "Checks a release before it ships.",
+        "Fix the failing step, then check the typo list of the release.",
+    ),
+    make_agent(
+        "readme-maintainer",
+        "Fix a typo or an out-of-date line in the README.",
+        "Edit only the line that is wrong and keep the rest of the file as it is.",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "query", ["fix the typo in the README", "rename a variable", "update the changelog"]
+)
+def test_a_generic_edit_does_not_match_an_agent_that_shares_one_word(query):
+    result = find(CHORES[:2], query)
+    assert (result.status, result.candidates) == ("NO_MATCH", ())
+
+
+def test_a_generic_edit_still_finds_the_agent_made_for_it():
+    result = find(CHORES, "fix the typo in the README")
+    assert result.candidates[0].name == "readme-maintainer"

@@ -17,6 +17,7 @@ from agentcellar.models import Agent, Platform, Skipped
 from agentcellar.quality_rules import (
     COMPETE_JACCARD,
     MAX_INSTRUCTIONS,
+    MIN_CONTENT_WORDS,
     MIN_DESCRIPTION,
     MIN_INSTRUCTIONS,
     MISSING_KEY_PREFIX,
@@ -25,7 +26,7 @@ from agentcellar.quality_rules import (
     Rule,
     status_text,
 )
-from agentcellar.retrieval import tokenize
+from agentcellar.retrieval import GENERIC_TERMS, tokenize
 from agentcellar.routing import L2, StoredResult, l2_data, l2_for, l2_lines
 from agentcellar.tasks import L3, StoredTasks, l3_data, l3_for, l3_lines
 from agentcellar.translate import scan_instructions, tool_names
@@ -50,7 +51,10 @@ KNOWN_CLAUDE_KEYS = frozenset(
     {"name", "description"}
     | {row.source_field for row in CLAUDE_TO_CODEX if row.source_field not in (BODY, CATCH_ALL)}
 )
-_WHEN_TO_USE = re.compile(r"\buse\s+(?:when|for|proactively|this)\b|\bwhen\s+[a-z]{3,}")
+_WHEN_TO_USE = re.compile(
+    r"\buse\s+(?:when|for|proactively|this)\b|\bwhen\s+[a-z]{3,}"
+    r"|\b(?:use|usar)\s+(?:quando|proativamente)\b|\bquando\s+[a-z]{3,}"
+)
 _SHELL = "Bash"
 _WRITERS = ("Write", "Edit")
 
@@ -114,13 +118,25 @@ def jaccard(left: set[str], right: set[str]) -> float:
     return len(left & right) / len(union) if union else 0.0
 
 
+def _content_words(agent: Agent) -> set[str]:
+    """Description words that are neither generic nor part of the agent's own name."""
+    return set(tokenize(agent.description)) - GENERIC_TERMS - set(tokenize(agent.name))
+
+
 def _own_findings(agent: Agent) -> list[Finding]:
     found: list[Finding] = []
     description = agent.description.strip()
     if len(description) < MIN_DESCRIPTION:
         found.append(_finding("Q01", f"the description has {len(description)} characters"))
-    if not _WHEN_TO_USE.search(description.lower()):
-        found.append(_finding("Q02", "none of the usual wordings of when to use the agent"))
+    content = len(_content_words(agent))
+    if not _WHEN_TO_USE.search(description.lower()) and content < MIN_CONTENT_WORDS:
+        found.append(
+            _finding(
+                "Q02",
+                "no usual wording of when to use the agent, and the content words besides its "
+                f"name number {content} (a specific description has {MIN_CONTENT_WORDS} or more)",
+            )
+        )
     size = len(agent.instructions.strip())
     if size < MIN_INSTRUCTIONS or size > MAX_INSTRUCTIONS:
         found.append(_finding("Q05", f"the instructions have {size} characters"))
@@ -156,22 +172,17 @@ def _source_root(path: str, roots: Sequence[str]) -> str:
     return max(inside, key=len) if inside else str(PurePath(path).parent)
 
 
-def competing(
-    agents: Sequence[Agent], divergent: Mapping[tuple[str, str], Sequence[str]] | None = None
-) -> list[tuple[int, int, float]]:
+def competing(agents: Sequence[Agent]) -> list[tuple[int, int, float]]:
     """Index pairs `(first, second)` of one platform whose description words overlap (Q06).
-    Copies of one name are left to Q07 only when Q07 fired for both of them."""
-    divergent = divergent or {}
+    Copies of one name are never rivals: identical ones are one agent, different ones are Q07."""
     words = [set(tokenize(a.description)) for a in agents]
     pairs = []
     for i, first in enumerate(agents):
         for j in range(i + 1, len(agents)):
             second = agents[j]
-            if (first.platform, first.name) == (second.platform, second.name):
-                paths = divergent.get((first.platform, first.name), ())
-                if first.source_path in paths and second.source_path in paths:
-                    continue
-            if first.platform != second.platform or not words[i] or not words[j]:
+            if first.platform != second.platform or first.name == second.name:
+                continue
+            if not words[i] or not words[j]:
                 continue
             score = jaccard(words[i], words[j])
             if score >= COMPETE_JACCARD:
@@ -220,7 +231,7 @@ def build_report(
     blocked = [any(f.rule.severity == "warn" for f in own) for own in findings]
     seen_by: dict[int, int] = {}
     pairs: list[Pair] = []
-    for i, j, score in competing(ordered, divergent):
+    for i, j, score in competing(ordered):
         blocked[i] = blocked[j] = True
         a, b = ordered[i], ordered[j]
         pairs.append(

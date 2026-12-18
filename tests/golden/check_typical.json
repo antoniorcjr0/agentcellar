@@ -4,23 +4,23 @@
   "summary": {
     "by_rule": {
       "Q01": 2,
-      "Q02": 3,
+      "Q02": 1,
       "Q03": 1,
       "Q04": 1,
       "Q05": 1,
-      "Q06": 2,
+      "Q06": 1,
       "Q07": 1,
       "Q08": 1,
       "Q09": 1,
       "Q10": 1
     },
     "by_severity": {
-      "warn": 9,
+      "warn": 6,
       "info": 5
     },
     "by_level": {
-      "L1": 3,
-      "L0": 5,
+      "L1": 4,
+      "L0": 4,
       "L0 not reached": 2
     }
   },
@@ -37,20 +37,7 @@
         "tools": []
       },
       "l3": null,
-      "findings": [
-        {
-          "rule": "Q06",
-          "severity": "warn",
-          "claim": "Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.",
-          "source": null,
-          "date": null,
-          "status": "heuristic (threshold chosen by us)",
-          "evidence": [
-            "description words overlap 1.00 with dup (<ROOT>/claude-src/sub/dup.md)"
-          ],
-          "suggestion": "Say in each description what is different about it, or merge the two."
-        }
-      ]
+      "findings": []
     },
     {
       "platform": "claude",
@@ -94,18 +81,6 @@
       "l3": null,
       "findings": [
         {
-          "rule": "Q02",
-          "severity": "warn",
-          "claim": "Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.",
-          "source": "https://code.claude.com/docs/en/sub-agents",
-          "date": "2026-12-17",
-          "status": "heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)",
-          "evidence": [
-            "none of the usual wordings of when to use the agent"
-          ],
-          "suggestion": "Add a sentence such as \"Use proactively after code changes\"."
-        },
-        {
           "rule": "Q07",
           "severity": "warn",
           "claim": "Several files with different content define this agent; the tool loads only one, and which one depends on the scope rules.",
@@ -136,7 +111,7 @@
         {
           "rule": "Q06",
           "severity": "warn",
-          "claim": "Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.",
+          "claim": "Two differently named agents on one platform have descriptions that share most of their words, so they may compete for the same tasks. Copies of one name are not compared (identical ones are one agent; different ones are Q07).",
           "source": null,
           "date": null,
           "status": "heuristic (threshold chosen by us)",
@@ -189,14 +164,14 @@
         {
           "rule": "Q02",
           "severity": "warn",
-          "claim": "Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.",
+          "claim": "Claude Code uses the description to decide when to delegate. This one has no wording of when to use the agent (`use when`, `use proactively`, `quando` and similar) and fewer than 6 content words besides the name, so it does not say what the agent is for either.",
           "source": "https://code.claude.com/docs/en/sub-agents",
           "date": "2026-12-17",
           "status": "heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)",
           "evidence": [
-            "none of the usual wordings of when to use the agent"
+            "no usual wording of when to use the agent, and the content words besides its name number 1 (a specific description has 6 or more)"
           ],
-          "suggestion": "Add a sentence such as \"Use proactively after code changes\"."
+          "suggestion": "Say what the agent is for, or add a sentence such as \"Use proactively after code changes\"."
         },
         {
           "rule": "Q03",
@@ -240,7 +215,7 @@
       "platform": "claude",
       "name": "wide",
       "path": "<ROOT>/claude-src/wide.md",
-      "level": "L0",
+      "level": "L1",
       "see": null,
       "l2": {
         "state": "not measured",
@@ -249,18 +224,6 @@
       },
       "l3": null,
       "findings": [
-        {
-          "rule": "Q02",
-          "severity": "warn",
-          "claim": "Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.",
-          "source": "https://code.claude.com/docs/en/sub-agents",
-          "date": "2026-12-17",
-          "status": "heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)",
-          "evidence": [
-            "none of the usual wordings of when to use the agent"
-          ],
-          "suggestion": "Add a sentence such as \"Use proactively after code changes\"."
-        },
         {
           "rule": "Q04",
           "severity": "info",

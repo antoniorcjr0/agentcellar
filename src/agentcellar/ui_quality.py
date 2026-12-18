@@ -29,6 +29,7 @@ from agentcellar.quality_view import (
     Overview,
     Row,
     agent_quality,
+    distinct_agents,
     last_date,
     matches,
     overview,
@@ -51,7 +52,7 @@ from agentcellar.ui_html import (
     void,
 )
 from agentcellar.ui_map import map_of
-from agentcellar.ui_pages import Levels, Query, View, empty_state, select
+from agentcellar.ui_pages import Levels, Query, View, copies_marks, empty_state, select
 
 NEVER_CHECKED = (
     "This agent is not among the registered sources, so it was never checked. Register its "
@@ -178,14 +179,18 @@ def levels_of(data: Data) -> Levels:
     by_path: dict[tuple[str, str], str] = {}
     last_by_name: dict[tuple[str, str], str] = {}
     last_by_path: dict[tuple[str, str], str] = {}
+    copies: dict[tuple[str, str], int] = {}
+    distinct, files = distinct_agents(data.report, data.found)
     for a in data.report.agents:
-        last = last_date(a)
-        if (a.platform, a.name) not in by_name:
-            by_name[a.platform, a.name] = a.level
-            last_by_name[a.platform, a.name] = last
         by_path[a.platform, a.path] = a.level
-        last_by_path[a.platform, a.path] = last
-    return Levels(by_name, by_path, last_by_name, last_by_path)
+        last_by_path[a.platform, a.path] = last_date(a)
+    for a in distinct:  # a worktree copy never sets the level of a name
+        key = (a.platform, a.name)
+        if key not in by_name:
+            by_name[key] = a.level
+            last_by_name[key] = last_date(a)
+        copies[key] = copies.get(key, 0) + files[a.path]
+    return Levels(by_name, by_path, last_by_name, last_by_path, copies)
 
 
 def level_map(view: View, home: Path) -> Levels:
@@ -476,10 +481,14 @@ def _filter_form(query: Query) -> Html:
     )
 
 
+def files_text(o: Overview) -> str:
+    return f", {o.files} files" if o.files != o.total else ""
+
+
 def _agents_table(rows: Sequence[Row]) -> Html:
     cells: list[list[object]] = [
         [
-            agent_link(r.platform, r.name),
+            join([agent_link(r.platform, r.name)] + copies_marks(r.copies)),
             badge(r.platform),
             r.scope,
             level_mark(r.level, r.last),
@@ -573,7 +582,8 @@ def quality_page(view: View, home: Path, query: Query) -> Page:
         element("h1", "Quality"),
         element(
             "p",
-            f"{o.total} agents. A level is a statement about evidence, not a score. ",
+            f"{o.total} agents{files_text(o)}. ",
+            "A level is a statement about evidence, not a score. ",
             link("/quality/about", "About the levels, the claims and the sources"),
             cls="counts",
         ),

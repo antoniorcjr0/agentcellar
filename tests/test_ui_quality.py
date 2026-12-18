@@ -573,3 +573,21 @@ def test_pairs_list_is_capped_with_a_note(env):
     pair_rows = [r for r in cells(body) if len(r) == 4 and re.fullmatch(r"\d\.\d\d", r[3])]
     assert len(pair_rows) == ui_quality.MAX_PAIRS
     assert f"{435 - ui_quality.MAX_PAIRS} more pairs are not shown" in body
+
+
+def test_worktree_copies_of_one_repo_count_once(env):
+    from test_ui_map import project, register, worktree
+
+    text = claude_text("shared", "Summarises meeting notes into short lists." + WHEN, BODY)
+    base = env.root / "work"
+    main = project(base, "alpha", {"shared.md": text})
+    first = worktree(base, "alpha", "alpha-wt1", {"shared.md": text})
+    second = worktree(base, "alpha", "alpha-wt2", {"shared.md": text})
+    register(env, main, first, second)
+    body = body_of("/quality", env)
+    assert "1 agents, 3 files." in body
+    rows = [r for r in cells(body) if r and r[0].startswith("shared")]
+    assert len(rows) == 1 and "3 copies" in rows[0][0]
+    assert "3 copies" in "".join(
+        r[-1] for r in cells(body_of("/", env)) if r[0].startswith("shared")
+    )

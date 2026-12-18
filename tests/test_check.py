@@ -96,7 +96,7 @@ def normalized(env, text: str) -> str:
     return text.replace(str(env.home), "<HOME>").replace(str(env.root), "<ROOT>")
 
 
-def test_check_divergent_copies_outside_the_map_are_still_flagged(env):
+def test_check_copies_of_one_name_outside_the_map_are_not_rivals(env):
     first = make_folder(
         env.root / "one", {"helper.md": claude_file("helper", extra="tools: Read\n")}
     )
@@ -107,8 +107,7 @@ def test_check_divergent_copies_outside_the_map_are_still_flagged(env):
     os.chdir(make_folder(env.root / "work", {}))
     code, out, err = env.run("check", "--json")
     assert (code, err) == (0, "")
-    assert "Q06" in out
-    assert "see Q06 under helper" in out
+    assert "Q06" not in out  # copies of one name are never rivals
 
 
 @pytest.mark.parametrize("case", CASES)

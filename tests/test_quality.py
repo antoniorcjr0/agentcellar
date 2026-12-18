@@ -82,6 +82,35 @@ def test_q02_quiet(text):
     assert "Q02" not in ids(agent(description=text))
 
 
+@pytest.mark.parametrize("text", ["Helps with things.", "Ajuda com coisas.", "Does stuff for you"])
+def test_q02_fires_on_vague_descriptions(text):
+    assert "Q02" in ids(agent(description=text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Use quando o codigo mudar",
+        "Usar quando houver revisao",
+        "Use proativamente apos mudancas",
+        "Revisa mudancas quando houver pull request",
+    ],
+)
+def test_q02_quiet_for_portuguese_wording(text):
+    assert "Q02" not in ids(agent(description=text))
+
+
+def test_q02_quiet_for_a_specific_description_without_a_when_phrase():
+    text = "Owns visual identity: style guides, art bible, asset standards and palettes."
+    assert "Q02" not in ids(agent(description=text))
+    assert "Q02" in ids(agent(description="Owns visual identity and style guides."))
+
+
+def test_q02_does_not_count_the_name_or_generic_words():
+    text = "reviewer agent assistant helps tasks work reviewer"
+    assert "Q02" in ids(agent(description=text))
+
+
 def test_q03_fires():
     a = make_agent("reviewer", GOOD, BODY)
     assert "Q03" in ids(replace(a, native={"name": "reviewer", "description": GOOD}))
@@ -139,22 +168,15 @@ def test_q06_quiet():
     other = agent("beta", "Writes release notes from merged changes. Use before a release.")
     assert "Q06" not in ids(agent("alpha"), other)
     assert "Q06" not in ids(agent("alpha"), agent("beta", platform="codex"))
-    # Copies of one name are not rivals once Q07 fired for both; empty word sets never match.
-    found = divergent_map("/a/alpha.md", "/b/alpha.md", name="alpha")
-    copies = (agent("alpha", path="/a/alpha.md"), agent("alpha", path="/b/alpha.md"))
-    assert "Q06" not in ids(*copies, found=found)
     stop = "the a an"
     assert "Q06" not in ids(agent("c", stop), agent("d", stop))
 
 
-def test_q06_not_skipped_when_q07_silent():
+def test_q06_never_compares_copies_of_one_name():
     copies = (agent("alpha", path="/a/alpha.md"), agent("alpha", path="/b/alpha.md"))
-    assert ids(*copies, found=None) == ["Q06"]  # the map failed
-    assert ids(*copies, found=divergent_map()) == ["Q06"]  # the map lacks them
-    assert ids(*copies, found=divergent_map("/a/alpha.md", name="alpha")) == [
-        "Q06",
-        "Q07",
-    ]  # one side
+    assert ids(*copies, found=None) == []
+    assert ids(*copies, found=divergent_map()) == []
+    assert ids(*copies, found=divergent_map("/a/alpha.md", name="alpha")) == ["Q07"]
 
 
 def test_q07_fires_and_loses_l1():

@@ -2,11 +2,6 @@ Agents
   claude dup: L0 not reached
     <ROOT>/claude-src/dup.md
     L2: not measured
-    Q06 warn: may compete with another agent
-      Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.
-      status: heuristic (threshold chosen by us)
-      evidence: description words overlap 1.00 with dup (<ROOT>/claude-src/sub/dup.md)
-      suggestion: Say in each description what is different about it, or merge the two.
   claude dup: L0 not reached
     <ROOT>/claude-src/sub/dup.md
     L2: not measured
@@ -16,11 +11,6 @@ Agents
   claude shared: L0
     <ROOT>/work/app/.claude/agents/shared.md
     L2: not measured
-    Q02 warn: description does not say when to use the agent
-      Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.
-      status: heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)
-      evidence: none of the usual wordings of when to use the agent
-      suggestion: Add a sentence such as "Use proactively after code changes".
     Q07 warn: divergent copies
       Several files with different content define this agent; the tool loads only one, and which one depends on the scope rules.
       status: verified (https://code.claude.com/docs/en/sub-agents; Codex 0.171.0, 2026-12-17)
@@ -31,7 +21,7 @@ Agents
     <ROOT>/claude-src/twin-a.md
     L2: not measured
     Q06 warn: may compete with another agent
-      Two agents on one platform have descriptions that share most of their words, so they may compete for the same tasks.
+      Two differently named agents on one platform have descriptions that share most of their words, so they may compete for the same tasks. Copies of one name are not compared (identical ones are one agent; different ones are Q07).
       status: heuristic (threshold chosen by us)
       evidence: description words overlap 1.00 with twin-b (<ROOT>/claude-src/twin-b.md)
       suggestion: Say in each description what is different about it, or merge the two.
@@ -47,10 +37,10 @@ Agents
       evidence: the description has 6 characters
       suggestion: Say what the agent does and when to use it.
     Q02 warn: description does not say when to use the agent
-      Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.
+      Claude Code uses the description to decide when to delegate. This one has no wording of when to use the agent (`use when`, `use proactively`, `quando` and similar) and fewer than 6 content words besides the name, so it does not say what the agent is for either.
       status: heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)
-      evidence: none of the usual wordings of when to use the agent
-      suggestion: Add a sentence such as "Use proactively after code changes".
+      evidence: no usual wording of when to use the agent, and the content words besides its name number 1 (a specific description has 6 or more)
+      suggestion: Say what the agent is for, or add a sentence such as "Use proactively after code changes".
     Q03 info: no tools field
       With no `tools` field the agent inherits every tool available.
       status: verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)
@@ -66,14 +56,9 @@ Agents
       status: inferred
       evidence: unknown key: colour
       suggestion: Check the spelling against the Claude Code documentation.
-  claude wide: L0
+  claude wide: L1
     <ROOT>/claude-src/wide.md
     L2: not measured
-    Q02 warn: description does not say when to use the agent
-      Claude Code uses the description to decide when to delegate, and this one has no hint of when to use the agent.
-      status: heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)
-      evidence: none of the usual wordings of when to use the agent
-      suggestion: Add a sentence such as "Use proactively after code changes".
     Q04 info: shell and write tools with no limit
       The agent lists a shell tool (Bash) and a write tool (Write or Edit) and removes none with `disallowedTools`. Broad by design?
       status: heuristic (threshold chosen by us)
@@ -106,8 +91,8 @@ Not loaded
       evidence: missing required key 'developer_instructions' (Codex 0.171.0 hides this file without any message)
       suggestion: Add the missing key.
 Summary
-  findings by rule: Q01 2, Q02 3, Q03 1, Q04 1, Q05 1, Q06 2, Q07 1, Q08 1, Q09 1, Q10 1
-  findings by severity: warn 9, info 5
-  agents by level: L1 3, L0 5, L0 not reached 2
+  findings by rule: Q01 2, Q02 1, Q03 1, Q04 1, Q05 1, Q06 1, Q07 1, Q08 1, Q09 1, Q10 1
+  findings by severity: warn 6, info 5
+  agents by level: L1 4, L0 4, L0 not reached 2
 This checks structure, not whether the agent works well; that needs running it, which a later release will do.
 L4 and above are not measured by this version
