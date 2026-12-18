@@ -111,7 +111,7 @@ class Levels:
     by_path: dict[tuple[str, str], str]
     last_by_name: dict[tuple[str, str], str] = field(default_factory=dict)
     last_by_path: dict[tuple[str, str], str] = field(default_factory=dict)
-    copies_by_name: dict[tuple[str, str], int] = field(default_factory=dict)  # files per agent
+    copies_by_path: dict[tuple[str, str], int] = field(default_factory=dict)  # worktree files
 
 
 # -- what is read ---------------------------------------------------------------------------
@@ -298,7 +298,7 @@ def rows_table(rows: list[Row], levels: Levels | None = None) -> Html:
                             )
                         ]
                         + copies_marks(
-                            levels.copies_by_name.get((r.agent.platform, r.agent.name), 1)
+                            levels.copies_by_path.get((r.agent.platform, r.agent.source_path), 1)
                         )
                     )
                 ]

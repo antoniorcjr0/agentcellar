@@ -65,7 +65,7 @@ RULES: tuple[Rule, ...] = (
     ),
     Rule(
         "Q02",
-        "description does not say when to use the agent",
+        "description does not say when to use the agent or what it is for",
         "warn",
         "heuristic",
         "Claude Code uses the description to decide when to delegate. This one has no wording "

@@ -36,7 +36,7 @@ Agents
       status: heuristic (threshold chosen by us)
       evidence: the description has 6 characters
       suggestion: Say what the agent does and when to use it.
-    Q02 warn: description does not say when to use the agent
+    Q02 warn: description does not say when to use the agent or what it is for
       Claude Code uses the description to decide when to delegate. This one has no wording of when to use the agent (`use when`, `use proactively`, `quando` and similar) and fewer than 6 content words besides the name, so it does not say what the agent is for either.
       status: heuristic (threshold chosen by us); the claim behind it is verified (https://code.claude.com/docs/en/sub-agents, 2026-12-17)
       evidence: no usual wording of when to use the agent, and the content words besides its name number 1 (a specific description has 6 or more)

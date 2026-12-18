@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from agentcellar.agent_map import AgentMap
+from agentcellar.agent_map import AgentMap, worktree_folds
 from agentcellar.eval_files import read_results, read_task_results, result_folder
 from agentcellar.mapping import CLAUDE_PAGE
 from agentcellar.quality import Report, build_report
@@ -179,17 +179,18 @@ def levels_of(data: Data) -> Levels:
     by_path: dict[tuple[str, str], str] = {}
     last_by_name: dict[tuple[str, str], str] = {}
     last_by_path: dict[tuple[str, str], str] = {}
-    copies: dict[tuple[str, str], int] = {}
+    copies: dict[tuple[str, str], int] = {}  # worktree files of the same agent, by path
+    folds = worktree_folds(data.found)
     distinct, files = distinct_agents(data.report, data.found)
     for a in data.report.agents:
         by_path[a.platform, a.path] = a.level
         last_by_path[a.platform, a.path] = last_date(a)
+        copies[a.platform, a.path] = files[folds.get(a.path, a.path)]
     for a in distinct:  # a worktree copy never sets the level of a name
         key = (a.platform, a.name)
         if key not in by_name:
             by_name[key] = a.level
             last_by_name[key] = last_date(a)
-        copies[key] = copies.get(key, 0) + files[a.path]
     return Levels(by_name, by_path, last_by_name, last_by_path, copies)
 
 
@@ -582,7 +583,7 @@ def quality_page(view: View, home: Path, query: Query) -> Page:
         element("h1", "Quality"),
         element(
             "p",
-            f"{o.total} agents{files_text(o)}. ",
+            f"{o.total} {'agent' if o.total == 1 else 'agents'}{files_text(o)}. ",
             "A level is a statement about evidence, not a score. ",
             link("/quality/about", "About the levels, the claims and the sources"),
             cls="counts",

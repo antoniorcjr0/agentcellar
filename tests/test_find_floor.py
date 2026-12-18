@@ -100,3 +100,17 @@ def test_a_generic_edit_does_not_match_an_agent_that_shares_one_word(query):
 def test_a_generic_edit_still_finds_the_agent_made_for_it():
     result = find(CHORES, "fix the typo in the README")
     assert result.candidates[0].name == "readme-maintainer"
+
+
+@pytest.mark.parametrize(
+    ("query", "first"),
+    [("tweak balance", "economy-designer"), ("update the roadmap", "release-planner")],
+)
+def test_a_short_edit_of_a_domain_thing_still_finds_its_agent(query, first):
+    domain = [
+        make_agent("economy-designer", "Owns the balance of costs and rewards.", "Use tables."),
+        make_agent("release-planner", "Keeps the roadmap and the milestones.", "Plan by quarter."),
+    ]
+    result = find([*CHORES[:2], *domain], query)
+    assert result.status == "MATCH"
+    assert result.candidates[0].name == first

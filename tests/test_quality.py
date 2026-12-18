@@ -101,9 +101,9 @@ def test_q02_quiet_for_portuguese_wording(text):
 
 
 def test_q02_quiet_for_a_specific_description_without_a_when_phrase():
-    text = "Owns visual identity: style guides, art bible, asset standards and palettes."
+    text = "Owns brand voice: tone guides, naming rules, templates and glossaries."
     assert "Q02" not in ids(agent(description=text))
-    assert "Q02" in ids(agent(description="Owns visual identity and style guides."))
+    assert "Q02" in ids(agent(description="Owns brand voice and tone guides."))
 
 
 def test_q02_does_not_count_the_name_or_generic_words():
