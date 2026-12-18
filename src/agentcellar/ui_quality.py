@@ -241,9 +241,7 @@ def commands(name: str, platform: str, l2: bool = True, l3: bool = True) -> Html
     """Copyable commands for one agent; `l2`, `l3` are False when the panel shows them already."""
     items = [element("li", code(_check_command(name)), " (free, no model)")]
     if l2:
-        items.append(
-            element("li", code(_l2_command(platform)), f" ({QUOTA}{SET_HINT})")
-        )
+        items.append(element("li", code(_l2_command(platform)), f" ({QUOTA}{SET_HINT})"))
     if l3:
         items.append(element("li", code(_l3_command(name, platform)), f" ({QUOTA})"))
     return join(

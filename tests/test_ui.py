@@ -254,8 +254,8 @@ def test_search_no_match(env, world):
 def test_summary_numbers(env, world):
     _, body = get("/", env.cellar)
     assert (
-        "No agents placed on the map: 0 global, 0 in projects (0 also global) in 0 projects "
-        "(0 files counting worktree copies)"
+        "No agents placed on the map: 0 global, 0 only in projects, across 0 projects "
+        "(global agents with a project copy: 0; 0 files counting worktree copies)"
     ) in body
     assert "Also listed: 5 in other registered folders, 0 only in the cellar" in body
     assert "(2 in the cellar in all)" in body

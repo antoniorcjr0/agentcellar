@@ -176,9 +176,7 @@ def _level(levels: Levels | None, platform: str, path: str) -> list[Html]:
     return [Html(" "), level_mark(level, levels.last_by_path.get((platform, path), ""))]
 
 
-def _badge(
-    view: View, platform: str, text: str, other: Occurrence | None, extra: str = ""
-) -> Html:
+def _badge(view: View, platform: str, text: str, other: Occurrence | None, extra: str = "") -> Html:
     kind = {"identical to global": "ok", "only here": "none", "differs": "warn"}.get(
         text.split(" from")[0], "info"
     )
@@ -585,10 +583,11 @@ def _headline(found: AgentMap) -> str:
     also = sum(o.scope == "project" and (o.platform, o.name) in everywhere for o in counted)
     distinct = len({(o.platform, o.name) for o in counted})
     lead = f"{distinct} distinct agents" if distinct else "No agents placed on the map"
+    only_projects = distinct - len(everywhere)
     return (
-        f"{lead}: {counts.global_agents} global, {counts.project_agents} in "
-        f"projects ({also} also global) in {counts.projects} projects "
-        f"({len(found.occurrences)} files counting worktree copies)"
+        f"{lead}: {len(everywhere)} global, {only_projects} only in projects, "
+        f"across {counts.projects} projects (global agents with a project copy: {also}; "
+        f"{len(found.occurrences)} files counting worktree copies)"
     )
 
 

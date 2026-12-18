@@ -13,8 +13,8 @@ from test_ui_map import project, register, worktree
 
 STATIC = Path(ui_map.__file__).parent / "static"
 HEADLINE = (
-    "7 distinct agents: 3 global, 6 in projects (1 also global) in 2 projects "
-    "(12 files counting worktree copies)"
+    "7 distinct agents: 3 global, 4 only in projects, across 2 projects "
+    "(global agents with a project copy: 1; 12 files counting worktree copies)"
 )
 
 
@@ -171,7 +171,7 @@ def test_drifted_marked_both_sides(env):
 def test_headline_no_agent_on_map(env):
     register(env, make_folder(env.root / "loose", {"stay.md": claude_text("stay")}))
     body = home_body(env)
-    assert '<p class="counts">No agents placed on the map: 0 global, 0 in projects' in body
+    assert '<p class="counts">No agents placed on the map: 0 global, 0 only in projects' in body
     assert "0 distinct" not in body
     assert "Other registered folders" in body
 
@@ -279,7 +279,7 @@ def test_home_and_map_agree(scoped):
     found = re.search(r"(\d+) global agents, (\d+) project agents in (\d+) projects", map_page)
     assert found
     x, y, p = (int(g) for g in found.groups())
-    assert f"{x} global, {y} in projects" in home and f"in {p} projects" in home
+    assert f"{x} global," in home and f"across {p} projects" in home
     for project_name in ("alpha", "beta"):
         on_map = block_of_map(map_page, project_name)
         on_home = block(home, project_name)
