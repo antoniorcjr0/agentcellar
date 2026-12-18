@@ -26,3 +26,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0022 L3 task eval: does the agent do its task well? (Proposed)](0022-task-eval.md)
 - [0023 Agent quality on the web page (Proposed)](0023-web-quality.md)
 - [0024 Quality noise: Q02, Q06, worktree copies and the chore floor (Proposed)](0024-quality-noise.md)
+- [0025 The Agents page by scope (Proposed)](0025-agents-by-scope.md)
