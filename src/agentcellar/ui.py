@@ -22,7 +22,7 @@ from agentcellar.quality_rules import RULE_BY_ID
 from agentcellar.quality_view import LEVEL_FILTERS
 from agentcellar.sources import agentcellar_home
 from agentcellar.ui_html import Html, Page, element, join, layout, link, page
-from agentcellar.ui_map import map_page, scope_section
+from agentcellar.ui_map import agents_page, map_page, scope_section
 from agentcellar.ui_pages import (
     MAX_QUERY,
     Query,
@@ -30,7 +30,6 @@ from agentcellar.ui_pages import (
     View,
     detail_page,
     diff_page,
-    list_page,
     load_view,
     pairs_page,
     preview_page,
@@ -38,7 +37,14 @@ from agentcellar.ui_pages import (
     status_page,
     version_page,
 )
-from agentcellar.ui_quality import about_page, level_map, quality_page, quality_section
+from agentcellar.ui_quality import (
+    about_page,
+    level_map,
+    levels_of,
+    load,
+    quality_page,
+    quality_section,
+)
 
 HOST = "127.0.0.1"
 MAX_PATH_BYTES = 2048
@@ -82,6 +88,7 @@ def parse_query(text: str) -> Query:
         found.get("level", ""),
         found.get("rule", ""),
         found.get("stale", ""),
+        found.get("scope", ""),
     )
     if query.platform not in ("", *PLATFORMS):
         raise Reject(400, "platform must be claude or codex")
@@ -91,6 +98,8 @@ def parse_query(text: str) -> Query:
         raise Reject(400, "level must be L3, L2, L1, L0, L0 not reached or none")
     if query.rule not in ("", *RULE_BY_ID):
         raise Reject(400, "rule must be a rule id such as Q01")
+    if query.scope not in ("", "global", "project"):
+        raise Reject(400, "scope must be global or project")
     if query.stale not in ("", "only"):
         raise Reject(400, "stale must be only")
     if len(query.q) > MAX_QUERY:
@@ -162,7 +171,8 @@ def dispatch(target: str, home: Path) -> Response:
         return html_response(about_page(), home)
     if not segments:
         view = load_view(home)
-        return html_response(list_page(view, query, level_map(view, home)), home)
+        data = load(view, home)  # the one map of this request (ADR 0025 D5)
+        return html_response(agents_page(view, data.found, query, levels_of(data)), home)
     if len(segments) == 1 and segments[0] in pages:
         return html_response(pages[segments[0]](load_view(home)), home)
     if segments[0] == "agent" and len(segments) in (3, 4, 5) and segments[1] in PLATFORMS:

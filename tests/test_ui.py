@@ -250,7 +250,12 @@ def test_search_no_match(env, world):
 
 def test_summary_numbers(env, world):
     _, body = get("/", env.cellar)
-    assert "5 agents: 4 Claude, 1 Codex; 2 in cellar" in body
+    assert (
+        "0 distinct agents: 0 global, 0 in projects (0 also global) in 0 projects "
+        "(0 files counting worktree copies)"
+    ) in body
+    assert "Also listed: 5 in other registered folders, 0 only in the cellar" in body
+    assert "(2 in the cellar in all)" in body
 
 
 def test_empty_state_names_sources_add(env):
@@ -700,7 +705,7 @@ def test_list_500_agents_under_two_seconds(env, live):
     status, _, body = fetch(live, "/")
     elapsed = time.perf_counter() - start
     print(f"\n500 agents: list page in {elapsed:.3f} s, {len(body)} bytes")
-    assert status == 200 and b"500 agents" in body
+    assert status == 200 and b"Also listed: 500 in other registered folders" in body
     assert elapsed < 2
 
 

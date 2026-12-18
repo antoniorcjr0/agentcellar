@@ -8,6 +8,7 @@ import json
 import re
 import shlex
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from itertools import zip_longest
@@ -27,7 +28,7 @@ from agentcellar.cellar import (
 )
 from agentcellar.cellar_files import CellarFiles
 from agentcellar.find import MAX_LIMIT, QueryError, find
-from agentcellar.listing import LOADS_ONE, Row, build_listing, copy_notes, summary_counts
+from agentcellar.listing import LOADS_ONE, copy_notes
 from agentcellar.locations import (
     CODEX_NOTE,
     NOT_READ_TEXT,
@@ -66,7 +67,6 @@ from agentcellar.ui_html import (
     code,
     element,
     join,
-    level_mark,
     link,
     mark,
     page,
@@ -101,6 +101,7 @@ class Query:
     level: str = ""  # the filters of /quality
     rule: str = ""
     stale: str = ""
+    scope: str = ""  # "", "global" or "project": the Agents page (ADR 0025)
 
 
 @dataclass(frozen=True)
@@ -211,22 +212,18 @@ def search_form(query: Query) -> Html:
             (("", "any"), ("only", "in cellar"), ("not", "not in cellar")),
             query.cellar,
         ),
+        select(
+            "scope",
+            "Scope",
+            (("", "all"), ("global", "global"), ("project", "project")),
+            query.scope,
+        ),
         void("input", type="submit", value="Show"),
         link("/", "Clear"),
         method="get",
         action="/",
         cls="search",
     )
-
-
-def summary_line(view: View) -> str:
-    counts = summary_counts(build_listing(view.resolution.agents, view.skipped))
-    total = counts["claude"] + counts["codex"]
-    text = (
-        f"{total} agents: {counts['claude']} Claude, {counts['codex']} Codex; "
-        f"{len(view.resolution.state)} in cellar"
-    )
-    return text + (f"; {counts['skipped']} skipped" if counts["skipped"] else "")
 
 
 def sources_section(view: View) -> Html:
@@ -277,41 +274,6 @@ def copies_marks(copies: int) -> list[Html]:
     return [Html(" "), mark(f"{copies} copies", "info")] if copies > 1 else []
 
 
-def rows_table(rows: list[Row], levels: Levels | None = None) -> Html:
-    cells: list[list[object]] = [
-        [
-            agent_link(r.agent.platform, r.agent.name),
-            badge(r.agent.platform),
-            short(r.agent.description),
-            mark("in cellar", "ok") if r.in_cellar else "",
-            join(
-                ([mark("source differs", "warn")] if r.source_differs else [])
-                + [note_mark(n) for n in r.notes]
-            ),
-            *(
-                [
-                    join(
-                        [
-                            level_mark(
-                                levels.by_name[r.agent.platform, r.agent.name],
-                                levels.last_by_name.get((r.agent.platform, r.agent.name), ""),
-                            )
-                        ]
-                        + copies_marks(
-                            levels.copies_by_path.get((r.agent.platform, r.agent.source_path), 1)
-                        )
-                    )
-                ]
-                if levels and (r.agent.platform, r.agent.name) in levels.by_name
-                else ([""] if levels else [])
-            ),
-        ]
-        for r in rows
-    ]
-    headers = ("Name", "Platform", "Description", "Cellar", "Source")
-    return table(headers + (("Level",) if levels else ()), cells)
-
-
 def matched_text(tokens: list[str], copies: list[Agent]) -> str:
     """ "matched: name (x); instructions (y, z)" from the first copy that shares a word."""
     for agent in sorted(copies, key=lambda a: (a.platform, a.source_path)):
@@ -328,10 +290,26 @@ def matched_text(tokens: list[str], copies: list[Agent]) -> str:
     return "no query word is a whole word of the text"
 
 
-def search_results(view: View, query: Query) -> Html:
+def _scope_text(
+    platforms: Iterable[str], name: str, scopes: dict[tuple[str, str], tuple[str, ...]]
+) -> str:
+    found = sorted({s for p in platforms for s in scopes.get((p, name), ())})
+    return ", ".join(found) or "not on the map"
+
+
+def search_results(
+    view: View, query: Query, scopes: dict[tuple[str, str], tuple[str, ...]] | None = None
+) -> Html:
+    """The ranked table. `scopes` (platform, name -> scopes on the map) adds a Scope column and
+    keeps only the agents of `query.scope`."""
     state = view.resolution.state
     agents = [
-        a for a in view.resolution.agents if keeps(a.platform, (a.platform, a.name) in state, query)
+        a
+        for a in view.resolution.agents
+        if keeps(a.platform, (a.platform, a.name) in state, query)
+        and (
+            not query.scope or scopes is None or query.scope in scopes.get((a.platform, a.name), ())
+        )
     ]
     try:
         result = find(agents, query.q, MAX_LIMIT, cellar_state=state)
@@ -359,54 +337,18 @@ def search_results(view: View, query: Query) -> Html:
             short(c.description),
             matched_text(tokens, [a for a in agents if a.name == c.name]),
             cellar_mark(c.in_cellar, c.source_differs),
+            *([_scope_text(c.platforms, c.name, scopes)] if scopes is not None else []),
         ]
         for c in result.candidates
     ]
+    headers = ("Rank", "Name", "Open on", "Description", "Why it matched", "In cellar")
     return join(
         [
             element("p", f"{len(result.candidates)} candidate(s) for ", element("q", query.q)),
             element("p", SCORE_NOTE, cls="muted"),
-            table(("Rank", "Name", "Open on", "Description", "Why it matched", "In cellar"), cells),
+            table(headers + (("Scope",) if scopes is not None else ()), cells),
         ]
     )
-
-
-def list_page(view: View, query: Query, levels: Levels | None = None) -> Page:
-    parts = [
-        element("h1", "Agents"),
-        element("p", summary_line(view), cls="counts"),
-        search_form(query),
-    ]
-    if view.problems:
-        parts.append(element("p", *view.problems, cls="error"))
-    if not view.resolution.agents:
-        parts.append(empty_state(view))
-    elif query.q:
-        parts.append(search_results(view, query))
-    else:
-        listing = build_listing(
-            view.resolution.agents,
-            [],
-            view.resolution.state,
-            claude_order(view.locations),
-            claude_sources(view),
-            *codex_order(view.locations),
-        )
-        rows = [r for r in listing.rows if keeps(r.agent.platform, r.in_cellar, query)]
-        parts.append(
-            rows_table(rows, levels)
-            if rows
-            else element(
-                "p",
-                "No agent matches these filters. ",
-                link("/", "Clear the filters"),
-                ", or register another folder with ",
-                code("agentcellar sources add PATH"),
-                ".",
-            )
-        )
-    parts += [problems_section(view), sources_section(view)]
-    return page("Agents", "/", *parts)
 
 
 def field_value(value: object) -> str:

@@ -588,9 +588,8 @@ def test_worktree_copies_of_one_repo_count_once(env):
     assert "1 agent, 3 files." in body
     rows = [r for r in cells(body) if r and r[0].startswith("shared")]
     assert len(rows) == 1 and "3 copies" in rows[0][0]
-    assert "3 copies" in "".join(
-        r[-1] for r in cells(body_of("/", env)) if r[0].startswith("shared")
-    )
+    home = [r for r in cells(body_of("/", env)) if r[0].startswith("shared")]
+    assert len(home) == 1 and "+2 worktree copies" in home[0][0]
 
 
 def test_the_list_counts_only_worktree_copies_not_other_projects(env):
@@ -602,6 +601,6 @@ def test_the_list_counts_only_worktree_copies_not_other_projects(env):
     wt = worktree(base, "alpha", "alpha-wt", {"shared.md": text})
     beta = project(base, "beta", {"shared.md": text})
     register(env, alpha, wt, beta)
-    marks = [r[-1] for r in cells(body_of("/", env)) if r[0].startswith("shared")]
-    assert sorted("2 copies" in m for m in marks) == [False, True, True]
-    assert not any("3 copies" in m for m in marks)
+    names = [r[0] for r in cells(body_of("/", env)) if r[0].startswith("shared")]
+    assert sorted("+1 worktree copies" in n for n in names) == [False, True]
+    assert not any("+2 worktree copies" in n for n in names)

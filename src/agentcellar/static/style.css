@@ -201,6 +201,8 @@ pre {
 .mark.wrap { white-space: normal; overflow-wrap: anywhere; }
 .badge.claude { color: var(--text-claude); background: var(--bg-claude); }
 .badge.codex { color: var(--text-codex); background: var(--bg-codex); }
+.badge.global { color: var(--text-ok); background: var(--bg-ok); }
+.badge.project { color: var(--text); background: var(--bg-info); }
 .mark.ok { color: var(--text-ok); background: var(--bg-ok); }
 .mark.warn { color: var(--text-warn); background: var(--bg-warn); }
 .mark.bad { color: var(--text-bad); background: var(--bg-bad); }
@@ -275,4 +277,4 @@ table.diff tr td.gap { background: var(--bg-band); }
 .bars li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bars meter { max-width: 100%; }
 details { margin: var(--space-2) 0; }
-summary { cursor: pointer; font-weight: 600; }
+summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
