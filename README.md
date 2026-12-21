@@ -34,6 +34,10 @@ AgentCellar keeps them in one place you control, with plain files, no database, 
 | **Keep** | Copy an agent into your own folder with numbered, restorable versions | `agentcellar adopt`, `history`, `restore` |
 | **Carry** | Translate an agent to the other tool, showing exactly what is carried and what is lost | `agentcellar replicate <name> --to codex` |
 | **Ask from your assistant** | An MCP server so Claude Code or Codex can look up and fetch agents | `agentcellar serve` |
+| **Map** | Find every agent on the machine, global versus project-only, with worktree copies grouped | `agentcellar scan`, `agentcellar init` |
+| **Share** | Copy a project agent into your user folder so every project sees it | `agentcellar promote <name>` |
+| **Check** | Structure rules for your agents, with a level per agent and no score | `agentcellar check` |
+| **Measure** | Does the tool pick the right agent (L2), and does the agent do its task (L3), with your plan quota only on your say-so | `agentcellar eval routing`, `eval run` |
 | **Look** | A read-only web page: agents grouped by scope (global, in a project, cellar only), versions and diffs, a preview of each translation, status and setup | `agentcellar ui` |
 
 ## How it fits together
@@ -131,6 +135,9 @@ Browse it in a page on your machine:
 agentcellar ui
 ```
 
+<p align="center"><img src="docs/images/agents-by-scope.jpg" alt="The Agents page: agents available everywhere first, then one block per project" width="820"></p>
+<p align="center"><sub>The Agents page groups what is available everywhere (global) apart from what lives only in a project. Demo agents.</sub></p>
+
 <p align="center"><img src="docs/images/web-page.png" alt="The AgentCellar web page: a task search with the words that matched" width="820"></p>
 
 The page is read-only and adds a few views that the terminal shows as text: why a search result matched, a **translation preview** (what would be carried, approximated or lost, with nothing written), a **difference between versions**, a **status** page and a **setup** page.
@@ -171,7 +178,9 @@ Most agents live in project folders, and each git worktree of a repository holds
 
 ### The Map page
 
-`agentcellar ui` also serves the map at `/map` (the **Map** link in the navigation), read only. A **Global** band shows your Claude and Codex user agents side by side. Each project is a block with its agents and one badge each: `only here`, `identical to global`, `identical in N projects` or `differs from <project>`. A last section lists the agents that are identical in two or more projects and not global, with the `agentcellar promote <name>` command to copy; run it in a terminal (the page runs nothing; the switch is `PROMOTE_AVAILABLE` in `ui_map.py`). The page is built from your registered folders and your user folders, and it never walks the disk, so a folder that is not registered does not appear: run `agentcellar scan` to see it and `agentcellar init` to register it. Filter by platform and by text with the form at the top; no JavaScript is used. The agent page also says where each copy lives. A screenshot will be added here. See [ADR 0018](docs/decisions/0018-web-map-page.md) (Proposed).
+`agentcellar ui` also serves the map at `/map` (the **Map** link in the navigation), read only. A **Global** band shows your Claude and Codex user agents side by side. Each project is a block with its agents and one badge each: `only here`, `identical to global`, `identical in N projects` or `differs from <project>`. A last section lists the agents that are identical in two or more projects and not global, with the `agentcellar promote <name>` command to copy; run it in a terminal (the page runs nothing; the switch is `PROMOTE_AVAILABLE` in `ui_map.py`). The page is built from your registered folders and your user folders, and it never walks the disk, so a folder that is not registered does not appear: run `agentcellar scan` to see it and `agentcellar init` to register it. Filter by platform and by text with the form at the top; no JavaScript is used. The agent page also says where each copy lives.
+
+<p align="center"><img src="docs/images/map.jpg" alt="The Map page: global agents side by side, then one block per project" width="820"></p> See [ADR 0018](docs/decisions/0018-web-map-page.md) (Proposed).
 
 ## Check the quality of your agents
 
@@ -187,7 +196,9 @@ Most agents live in project folders, and each git worktree of a repository holds
 
 ## See the quality of your agents on the web page
 
-`agentcellar ui` also serves **Quality** (`/quality`), read only. It shows the level of every agent (L0 to L5 as a ladder, with the reason an agent did not reach the next level), the findings of `check`, and the stored routing (L2) and task (L3) results with their date, tool, model and number of prompts or trials. A result for an older version of the agent file is marked **stale** and the level it supported is not claimed. There is no score. The page never runs a check or an evaluation: where something is missing it shows the command to copy (`agentcellar check <name>`, `agentcellar eval routing`, `agentcellar eval run`) and says that the last two use plan quota. The agent list has a Level column and the Map page a level badge per agent. `/quality/about` explains the six levels, the claim statuses and the sources, which were read from search excerpts and must be checked against the originals. See [ADR 0023](docs/decisions/0023-web-quality.md) (Proposed). A screenshot will be added here.
+`agentcellar ui` also serves **Quality** (`/quality`), read only. It shows the level of every agent (L0 to L5 as a ladder, with the reason an agent did not reach the next level), the findings of `check`, and the stored routing (L2) and task (L3) results with their date, tool, model and number of prompts or trials. A result for an older version of the agent file is marked **stale** and the level it supported is not claimed. There is no score. The page never runs a check or an evaluation: where something is missing it shows the command to copy (`agentcellar check <name>`, `agentcellar eval routing`, `agentcellar eval run`) and says that the last two use plan quota. The agent list has a Level column and the Map page a level badge per agent. `/quality/about` explains the six levels, the claim statuses and the sources, which were read from search excerpts and must be checked against the originals. When no test was ever run, the page says so and shows how to run one. See [ADR 0023](docs/decisions/0023-web-quality.md) (Proposed).
+
+<p align="center"><img src="docs/images/quality.jpg" alt="The Quality page: agents by level, with no L2 or L3 result yet" width="820"></p>
 
 ## Use it from Claude Code or Codex
 
@@ -223,9 +234,9 @@ Not verified yet: Windows and macOS, Codex versions other than 0.171.0, and the 
 
 AgentCellar is a **proof of concept** for trying how agents are found, kept and reused. Expect rough edges and changes.
 
-- **Done:** list, find, cellar with versions, translation and replication, MCP server, read-only web page, structural quality checks.
-- **Next:** evaluating agents by running them, and a score.
-- **Later:** editing and creating agents in the web page, skills, other tools, a published release.
+- **Done:** list, find, cellar with versions, translation and replication, MCP server, read-only web page, a map of every agent (global versus project), `promote`, structural checks, routing (L2) and task (L3) measurements you run yourself, and the Agents, Map and Quality pages.
+- **Next:** try the measurements on more real agents, tune the heuristics (they are marked `heuristic`), and a first published release.
+- **Later:** editing and creating agents in the web page, actions that run from the page, skills, other tools, Windows and macOS checks.
 
 ## Documentation
 
