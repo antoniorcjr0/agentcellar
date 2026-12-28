@@ -81,8 +81,14 @@ def translation_line(card: Card, plan: Plan | None, reason: str = "") -> str:
     return f"a {other} version exists at {target}; replicate would update it"
 
 
-def replicate_command(card: Card) -> str:
+def replicate_command(card: Card) -> str | None:
+    """The command to run, or None when several copies make `replicate` ambiguous."""
+    if sum(len(v.paths) for v in card.versions) > 1:
+        return None
     return f"agentcellar replicate {shlex.quote(card.name)} --to {other_platform(card.platform)}"
+
+
+NO_COMMAND = "none, there is more than one copy and `replicate` needs one source file"
 
 
 def render_card(card: Card, translation: str) -> str:
@@ -108,7 +114,7 @@ def render_card(card: Card, translation: str) -> str:
             )
             lines += [f"      {printable(p)}" for p in version.paths]
     lines.append(f"  Translation: {translation}")
-    lines.append(f"  Migrate to the other tool: {replicate_command(card)}")
+    lines.append(f"  Migrate to the other tool: {replicate_command(card) or NO_COMMAND}")
     if card.scope == "project":
         command = f"agentcellar promote {shlex.quote(card.name)}"
         lines.append(f"  Make it available everywhere in {TOOL_NAMES[card.platform]}: {command}")

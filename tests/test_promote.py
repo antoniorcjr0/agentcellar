@@ -141,7 +141,7 @@ def test_name_on_both_platforms_needs_a_platform_or_to(env, pro):
     project(env, "claude", "both", claude_text("both"))
     project(env, "codex", "both", codex_text("both"))
     code, _, err = pro.run("promote", "both", "--dry-run")
-    assert code == 1
+    assert code == 2
     assert "--platform" in err
     code, out, _ = pro.run("promote", "both", "--to", "codex", "--dry-run")
     assert code == 0
@@ -150,7 +150,7 @@ def test_name_on_both_platforms_needs_a_platform_or_to(env, pro):
 
 def test_unknown_name_is_an_error(env, pro):
     code, _, err = pro.run("promote", "ghost")
-    assert code == 1
+    assert code == 2
     assert "no agent named 'ghost'" in err
 
 

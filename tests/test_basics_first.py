@@ -130,7 +130,8 @@ def test_show_an_agent_with_identical_copies(env):
     )
     assert "Translation: cannot tell (" in out and "more than one agent" in out
     assert "one source file" in out
-    assert "agentcellar replicate w --to codex" in out and "agentcellar promote w" in out
+    assert "agentcellar replicate" not in out and "Migrate to the other tool: none" in out
+    assert "agentcellar promote w" in out
 
 
 def test_show_an_agent_with_divergent_copies(env):
@@ -232,6 +233,15 @@ def test_nav_puts_evaluation_last_and_quiet(env):
     assert labels[:2] == ["Agents", "Map"] and labels[-1] == "Evaluation (early)"
     assert '<a href="/quality" class="secondary">Evaluation (early)</a>' in nav
     assert ">Quality<" not in nav
+
+
+def test_agent_panel_prints_no_failing_command_for_identical_copies(env):
+    text = claude_text("w", "Writes docs.")
+    project(env, "one", {"w.md": text})
+    project(env, "two", {"w.md": text})
+    body = get("/agent/claude/w", env.cellar)[1]
+    assert "At a glance" in body and "agentcellar replicate w" not in body
+    assert "more than one copy" in body
 
 
 def test_agent_panel_shows_what_it_does_and_the_translate_command(env):

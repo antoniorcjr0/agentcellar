@@ -735,8 +735,12 @@ def run_replicate(args: argparse.Namespace) -> int:
 
 def run_promote(args: argparse.Namespace) -> int:
     home = agentcellar_home()
-    with opened_cellar() as store:
-        request = promote_request(home, store, args.name, args.to, args.platform)
+    try:
+        with opened_cellar() as store:
+            request = promote_request(home, store, args.name, args.to, args.platform)
+    except ReplicationError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     return run_plan(home, request, args)
 
 

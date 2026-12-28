@@ -77,10 +77,10 @@ def apply_floor(
     A hit is strong when a non-generic query term is a whole token of its name or description;
     when more than half of the terms are `CHORE_TERMS`, it must also hold a second term in its
     instructions or there.
-    When at least one hit is strong, every hit stays (weaker ones ride along, ranked below). When
-    none is, a hit stays only if every non-generic query term occurs close together in its
-    instructions (within `SPAN_SLACK` extra words), so scattered common words in a long text do
-    not make an agent a match.
+    When at least one hit is strong, every hit stays here, weaker ones ranked below (`find` then
+    drops them once it has enough strong hits). When none is, a hit stays only if every non-generic
+    query term occurs close together in its instructions (within `SPAN_SLACK` extra words), so
+    scattered common words in a long text do not make an agent a match.
     """
     wanted = {t for t in query_tokens if t not in GENERIC_TERMS}
     if not wanted:

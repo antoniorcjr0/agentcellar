@@ -51,7 +51,7 @@ from agentcellar.replicate import (
     unpaired,
 )
 from agentcellar.retrieval import explain, tokenize
-from agentcellar.show import build_card, other_platform, replicate_command
+from agentcellar.show import NO_COMMAND, build_card, other_platform, replicate_command
 from agentcellar.sources import (
     Loaded,
     Source,
@@ -511,6 +511,12 @@ def detail_page(view: View, platform: str, name: str, scope: Html | None = None)
     return page(name, "/", *parts)
 
 
+def translate_hint(command: str | None) -> tuple[Html | str, ...]:
+    if command is None:
+        return (element("span", NO_COMMAND),)
+    return (code(command), " (run it in a terminal; this page only reads)")
+
+
 def glance_section(view: View, copies: list[Agent]) -> Html:
     """What the agent does, in a few fields, and the command that translates it (ADR 0028 D6)."""
     users = [p.path for p in view.locations.places if p.reason == "user"]
@@ -533,9 +539,7 @@ def glance_section(view: View, copies: list[Agent]) -> Html:
             element("dt", "Copies"),
             element("dd", f"{files} file{'' if files == 1 else 's'}, {same}"),
             element("dt", f"Translate to {TOOL_NAMES[other_platform(card.platform)]}"),
-            element(
-                "dd", code(replicate_command(card)), " (run it in a terminal; this page only reads)"
-            ),
+            element("dd", *translate_hint(replicate_command(card))),
         ),
         cls="glance",
     )
