@@ -1,3 +1,6 @@
+Summary
+  1 root, 2 projects, 3 global agents
+  agents with identical copies: 1, with divergent copies: 1, only in a worktree: 0
 Roots
   <ROOT>/work
 Global
@@ -8,11 +11,8 @@ Projects
   <ROOT>/work/plain: claude 1, codex 0, worktree copies 0
 Relations
   identical: claude a (2 copies)
-    <HOME>/.claude/agents/a.md
-    <ROOT>/work/app/.claude/agents/a.md
   divergent: codex c (2 copies)
-    <HOME>/.codex/agents/c.toml sha256:178ba1301b6d
-    <ROOT>/work/app/.codex/agents/c.toml sha256:86505b57a55a
+  (paths: add --verbose)
 Warnings
   none
 not read: managed settings, --agents, plugins

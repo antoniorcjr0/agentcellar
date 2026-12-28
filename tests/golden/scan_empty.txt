@@ -1,3 +1,6 @@
+Summary
+  1 root, 0 projects, 0 global agents
+  agents with identical copies: 0, with divergent copies: 0, only in a worktree: 0
 Roots
   <ROOT>/work
 Global

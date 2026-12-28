@@ -2,10 +2,10 @@ Environment
   CLAUDE_CONFIG_DIR: <ROOT>/accounts/second
   CODEX_HOME: <ROOT>/orca
 Claude Code
-  <ROOT>/accounts/second/agents (env override) (inferred): 1 agent, not registered
+  $CLAUDE_CONFIG_DIR/agents (env override) (inferred): 1 agent, not registered
   <ROOT>/work/.claude/agents (project, current directory): not found
 Codex
-  <ROOT>/orca/agents (env override): 1 agent, not registered
+  $CODEX_HOME/agents (env override): 1 agent, not registered
   <ROOT>/work/.codex/agents (project, current directory) (inferred): not found
   note: verified (Codex 0.171.0, 2026-12-17): project folders are read recursively and from the repository root down; a project agent beats a personal one; the name field is the identity. Inferred: a root without .git, subfolders of the personal folder, the order among nested folders, trust set on a parent folder
 Warnings

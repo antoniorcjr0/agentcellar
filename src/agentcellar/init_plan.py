@@ -111,7 +111,6 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
     if findings.sources_skipped:
         lines.append("  folders: skipped (--skip-sources)")
     elif findings.mapped:
-        lines.append("  folders: from the map above")
         if notice := trust_warning(findings.codex_trust):
             lines.append(f"  warning: {printable(notice)}")
     else:
@@ -144,11 +143,16 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
                 "environment is removed.",
                 f"  Install it first, then run init again: {INSTALL_LINE}",
             ]
-    lines.append("")
-    if steps:
+    if lines == ["Found"]:
+        lines = []  # nothing to say about folders (the numbered proposal came first) or tools
+    elif lines:
+        lines.append("")
+    # after the map the folders are the numbered proposal above: do not list them a second time
+    listed = [s for s in steps if s.kind == "mcp"] if findings.mapped else steps
+    if listed:
         lines.append("Steps")
-        lines += [f"  {s.number}. {s.text}" for s in steps]
-    else:
+        lines += [f"  {s.number}. {s.text}" for s in listed]
+    elif not steps:
         lines.append("nothing to do")
     return "\n".join(lines) + "\n"
 
@@ -187,8 +191,10 @@ def render_outcome(outcome: Outcome) -> str:
     return f"skipped: {outcome.step.text}"
 
 
-def render_summary(outcomes: list[Outcome]) -> str:
-    done = [o for o in outcomes if o.status == "done"]
+def render_summary(outcomes: list[Outcome], verbose: bool = True) -> str:
+    """With `verbose` False the registered folders are left to `render_totals`."""
+    anything = any(o.status == "done" for o in outcomes)
+    done = [o for o in outcomes if o.status == "done" and (verbose or o.step.kind != "source")]
     failed = [o for o in outcomes if o.status == "failed"]
     lines: list[str] = []
     if done:
@@ -198,7 +204,7 @@ def render_summary(outcomes: list[Outcome]) -> str:
                 printable(o.step.target) if o.step.kind == "source" else f"with {o.step.target}"
             )
             lines += [f"  {what}", f"    undo: {o.step.undo}"]
-    else:
+    elif not anything:
         lines.append("nothing changed")
     if failed:
         lines.append("Failed (nothing to undo)")
@@ -261,7 +267,7 @@ def propose(found: AgentMap, registered: Collection[str]) -> Proposal:
     return Proposal(tuple(items), tuple(known), tuple(refused))
 
 
-def render_proposal(proposal: Proposal) -> str:
+def render_proposal(proposal: Proposal, worktree_copies: int = 0) -> str:
     lines = ["Proposed folders (nothing is registered until you confirm)"]
     for item in proposal.items:
         lines.append(f"  {item.number}. {_proposed_line(item)}")
@@ -271,23 +277,26 @@ def render_proposal(proposal: Proposal) -> str:
     ]
     if not (proposal.items or proposal.registered or proposal.not_offered):
         lines.append("  none")
+    if worktree_copies:
+        word = "copy" if worktree_copies == 1 else "copies"
+        lines.append(f"{worktree_copies} worktree {word} not proposed (see scan)")
     return "\n".join(lines) + "\n"
 
 
 def _proposed_line(item: Proposed) -> str:
-    where = "user" if item.project is None else f"project {shown(item.project)}"
+    where = "user" if item.project is None else "project"
     return f"{TOOL_NAMES[item.platform]} {shown(item.path)} ({where}): {_agents(item.agents)}"
 
 
-SELECTION_HELP = "all, global, none, or numbers such as 1 3 5"
+SELECTION_HELP = "all, global, none, or numbers such as 1 3 5; Enter = none"
 
 
 def parse_selection(text: str, proposal: Proposal) -> tuple[Proposed, ...] | None:
     """The folders an answer picks, or None when the answer is not understood."""
     answer = text.strip().lower()
-    if answer in ("", "all"):
+    if answer == "all":
         return proposal.items
-    if answer == "none":
+    if answer in ("", "none"):
         return ()
     if answer == "global":
         return tuple(i for i in proposal.items if i.project is None)
@@ -312,9 +321,10 @@ def folders_of(items: Collection[Proposed]) -> tuple[Folder, ...]:
 def render_totals(done: Collection[Proposed]) -> str:
     projects = len({i.project for i in done if i.project is not None})
     agents = sum(i.agents for i in done)
+    folders = f"{len(done)} {'folder' if len(done) == 1 else 'folders'}"
     return (
-        f"Registered {_agents(agents)} in {len(done)} "
-        f"{'folder' if len(done) == 1 else 'folders'} ({projects} "
-        f"{'project' if projects == 1 else 'projects'}).\n"
+        f"Registered {folders}, {_agents(agents)} ({projects} "
+        f"{'project' if projects == 1 else 'projects'}). Undo all: run "
+        "agentcellar sources remove PATH once per folder (--verbose prints each command).\n"
         "Next: agentcellar list, agentcellar ui"
     )

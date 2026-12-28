@@ -153,6 +153,18 @@ def _holds(home: Path, store: CellarFiles, name: str, platform: Platform) -> boo
     return any(a.name == name for a in load_agents(home, platform).agents)
 
 
+def replicate_target(home: Path, store: CellarFiles, name: str, platform: str | None) -> Platform:
+    """`--to` for `replicate` when it is not given: the other platform of the agent."""
+    if platform is not None:
+        return "codex" if check_platform(platform) == "claude" else "claude"
+    found = [p for p in PLATFORMS if _holds(home, store, name, p)]
+    if not found:
+        raise ReplicationError(f"no agent named {name!r} in the cellar or the registered sources")
+    if len(found) > 1:
+        raise ReplicationError(f"{name!r} exists on both platforms: pass --to claude or --to codex")
+    return "codex" if found[0] == "claude" else "claude"
+
+
 def promote_request(
     home: Path, store: CellarFiles, name: str, to: str | None, platform: str | None
 ) -> Request:

@@ -93,7 +93,7 @@ def test_the_prompt_accepts_the_detected_roots_with_enter(world):
 def test_the_prompt_takes_typed_roots_and_asks_again_on_a_bad_one(world):
     work = typical(world.env)
     missing = world.env.root / "nope"
-    answer = f"{missing}\n'unterminated\n{work}\n\ny\n"
+    answer = f"{missing}\n'unterminated\n{work}\nall\n"
     code, out, _ = init(world, "--skip-mcp", stdin=answer, tty=True)
     assert code == 0 and "not a folder:" in out and "cannot read that answer" in out
     assert str(work / "app" / ".claude" / "agents") in paths(world)
@@ -126,10 +126,11 @@ def test_the_table_shows_50_projects_and_the_list_shows_all(world):
     work = make_folder(world.env.root / "many", {})
     for n in range(52):
         agents(work / f"p{n:02d}", {"a.md": claude_text("a")})
-    _, out, _ = init(world, "--dry-run", "--skip-mcp", "--roots", str(work))
+    _, out, _ = init(world, "--dry-run", "--skip-mcp", "--verbose", "--roots", str(work))
     table = out.split("Relations")[0]
     assert table.count("worktree copies") == 50 and "  and 2 more\n" in table
-    assert out.count("(project ") == 52 and "  52. " in out
+    assert "worktree copies" not in init(world, "--dry-run", "--skip-mcp", "--roots", str(work))[1]
+    assert out.count("(project)") == 52 and "  52. " in out
 
 
 def test_dry_run_runs_no_program_and_says_the_tools_were_not_checked(world):
@@ -146,9 +147,9 @@ def test_the_current_project_outside_the_roots_is_offered_and_can_be_dropped(wor
     app = make_folder(world.env.root / "elsewhere" / "app" / ".git", {}).parent
     folder = agents(app, {"a.md": claude_text("a")})
     world.monkeypatch.chdir(app)
-    code, out, _ = init(world, "--skip-mcp", stdin="\nall\nn\n", tty=True)
+    code, out, _ = init(world, "--skip-mcp", stdin="\nnone\n", tty=True)
     assert f"  {projects}\n  {app}\n" in out and "Proposed folders" in out
-    assert paths(world) == []  # offered, but nothing registered without `y`
+    assert paths(world) == []  # offered, but nothing registered without a typed answer
     code, out, _ = init(world, "--skip-mcp", stdin=f"{projects}\n", tty=True)
     assert code == 0 and paths(world) == [] and str(folder) not in out
 
@@ -196,19 +197,19 @@ def test_a_registered_folder_is_shown_as_registered_and_not_proposed_again(world
     done = work / "app" / ".claude" / "agents"
     world.env.run("sources", "add", str(done))
     _, out, _ = init(world, "--dry-run", "--skip-mcp", "--roots", str(work))
-    assert f"{done} (project {work / 'app'}): 2 agents: already registered" in out
+    assert f"{done} (project): 2 agents: already registered" in out
     assert all(str(done) not in line for line in numbered(out))
     assert init(world, "--yes", "--skip-mcp", "--roots", str(work))[0] == 0
     assert paths(world).count(str(done)) == 1
 
 
 ANSWERS = {
-    "all": "all\ny\n",
-    "default": "\ny\n",
-    "global": "global\ny\n",
+    "all": "all\n",
+    "default": "\n",  # Enter alone registers nothing
+    "global": "global\n",
     "none": "none\n",
-    "numbers": "2, 4\ny\n",
-    "retry": "9\nabc\n0\n1 1\ny\n",
+    "numbers": "2, 4\n",
+    "retry": "9\nabc\n0\n1 1\n",
 }
 
 
@@ -296,7 +297,7 @@ def test_without_confirmation_nothing_changes_in_the_new_flow(world):
     work = typical(world.env)
     world.tool("claude")
     before = world.world_snapshot()
-    for answer in ("", "n\nn\n", "all\n", "all\nn\n", "all\nyes\n", "\nY\n", "none\n"):
+    for answer in ("", "n\nn\n", "yes\n", "y\n", "\n\n", "none\n"):
         code, out, _ = init(world, "--roots", str(work), stdin=answer, tty=True)
         assert code == 0 and "nothing changed" in out, answer
         assert world.world_snapshot() == before
@@ -306,7 +307,7 @@ def test_without_confirmation_nothing_changes_in_the_new_flow(world):
 def test_the_mcp_step_keeps_its_own_confirmation(world):
     work = typical(world.env)
     world.tool("claude")
-    code, out, _ = init(world, "--roots", str(work), stdin="global\ny\nn\n", tty=True)
+    code, out, _ = init(world, "--roots", str(work), stdin="global\nn\n", tty=True)
     assert code == 0 and len(registered(world)) == 2 and world.adds() == []
     assert "[3/3] register agentcellar with claude" in out
     code, _, _ = init(world, "--roots", str(work), stdin="none\ny\n", tty=True)
@@ -316,7 +317,8 @@ def test_the_mcp_step_keeps_its_own_confirmation(world):
 def test_the_summary_counts_agents_and_projects_and_says_what_is_next(world):
     work = typical(world.env)
     _, out, _ = init(world, "--yes", "--skip-mcp", "--roots", str(work))
-    assert "Registered 7 agents in 5 folders (2 projects)." in out
+    assert "Registered 5 folders, 7 agents (2 projects). Undo all:" in out
+    assert "undo:" not in out and "register " not in out.split("Proposed")[1].split("Registered")[0]
     assert out.rstrip().endswith("Next: agentcellar list, agentcellar ui")
 
 
@@ -340,3 +342,40 @@ def test_sixty_folders_of_fifty_agents_register_and_list_quickly(world, monkeypa
         code == 0 and len(registered(world)) == 60 and json.loads(out)["summary"]["claude"] == 3000
     )
     assert elapsed < 30, f"{elapsed:.1f}s"  # heuristic bound; 12.6 s measured alone
+
+
+# -- ADR 0028: summary first, the list once, paths only with --verbose -------------------------
+
+
+def test_init_with_worktrees_prints_the_summary_first_and_each_folder_once(world):
+    work = worktrees(world.env)
+    before = world.world_snapshot()
+    code, out, err = init(world, "--dry-run", "--skip-mcp", "--roots", str(work))
+    assert (code, err) == (0, "") and world.world_snapshot() == before
+    assert out.startswith("Summary\n  1 root, 2 projects, 0 global agents\n")
+    assert "4 worktree copies not proposed (see scan)" in out
+    assert out.count(str(work / "team" / ".claude" / "agents")) == 1
+    assert "team-wt" not in out and "Relations" not in out
+    assert out.count("dry run: nothing changed") == 1
+
+
+def test_init_verbose_restores_the_detail_and_the_paths(world):
+    work = worktrees(world.env)
+    _, out, _ = init(world, "--dry-run", "--skip-mcp", "--verbose", "--roots", str(work))
+    assert "Relations" in out and str(work / "team-wt" / ".claude" / "agents" / "y.md") in out
+    assert out.index("Relations") < out.index("Proposed folders")
+
+
+def test_init_asks_once_and_the_result_is_one_line(world):
+    work = typical(world.env)
+    code, out, _ = init(world, "--skip-mcp", "--roots", str(work), stdin="all\n", tty=True)
+    assert code == 0 and out.count("Register which folders?") == 1
+    assert "[y/N]" not in out and "undo:" not in out
+
+
+def test_init_verbose_prints_the_undo_of_each_folder(world):
+    work = typical(world.env)
+    code, out, _ = init(
+        world, "--skip-mcp", "--verbose", "--roots", str(work), stdin="all\n", tty=True
+    )
+    assert code == 0 and out.count("undo: agentcellar sources remove") == 5

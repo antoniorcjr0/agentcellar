@@ -32,6 +32,7 @@ from agentcellar.listing import LOADS_ONE, copy_notes
 from agentcellar.locations import (
     CODEX_NOTE,
     NOT_READ_TEXT,
+    TOOL_NAMES,
     Locations,
     claude_order,
     codex_order,
@@ -50,6 +51,7 @@ from agentcellar.replicate import (
     unpaired,
 )
 from agentcellar.retrieval import explain, tokenize
+from agentcellar.show import build_card, other_platform, replicate_command
 from agentcellar.sources import (
     Loaded,
     Source,
@@ -480,6 +482,8 @@ def detail_page(view: View, platform: str, name: str, scope: Html | None = None)
         key=lambda a: a.source_path,
     )
     parts = [element("h1", name, " ", badge(platform)), scope or Html("")]
+    if copies or agents:
+        parts.append(glance_section(view, copies or agents))
     if agents or (entry is not None and entry.agent is not None):
         parts.append(take_section(platform, name))
     if entry is not None and entry.problem:
@@ -505,6 +509,36 @@ def detail_page(view: View, platform: str, name: str, scope: Html | None = None)
         if entry.agent is not None and differing:
             parts.append(compare_section(view, entry, differing))
     return page(name, "/", *parts)
+
+
+def glance_section(view: View, copies: list[Agent]) -> Html:
+    """What the agent does, in a few fields, and the command that translates it (ADR 0028 D6)."""
+    users = [p.path for p in view.locations.places if p.reason == "user"]
+    card = build_card(copies, users)
+    files = sum(len(v.paths) for v in card.versions)
+    same = "identical" if len(card.versions) == 1 else f"{len(card.versions)} different versions"
+    return element(
+        "section",
+        element("h2", "At a glance"),
+        element(
+            "dl",
+            element("dt", "What it does"),
+            element("dd", card.description or "no description"),
+            element("dt", "Scope"),
+            element("dd", card.scope),
+            element("dt", "Tools"),
+            element("dd", card.tools),
+            element("dt", "Model"),
+            element("dd", card.model),
+            element("dt", "Copies"),
+            element("dd", f"{files} file{'' if files == 1 else 's'}, {same}"),
+            element("dt", f"Translate to {TOOL_NAMES[other_platform(card.platform)]}"),
+            element(
+                "dd", code(replicate_command(card)), " (run it in a terminal; this page only reads)"
+            ),
+        ),
+        cls="glance",
+    )
 
 
 def take_section(platform: str, name: str) -> Html:

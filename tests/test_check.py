@@ -134,7 +134,8 @@ def test_check_says_the_limit_and_that_findings_are_not_a_gate(env):
     code, out, _ = env.run("check")
     assert code == 0
     assert out.endswith(
-        "that needs running it, which a later release will do.\n"
+        "that needs running it. You run those tests yourself: "
+        "see `agentcellar eval --help` for L2 and L3.\n"
         "L4 and above are not measured by this version\n"
     )
 

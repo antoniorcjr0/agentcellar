@@ -404,8 +404,56 @@ def _worktree_lines(found: AgentMap, only: bool) -> list[Occurrence]:
     ]
 
 
-def scan_text(found: AgentMap, max_projects: int | None = None) -> str:
-    lines = ["Roots"] + [f"  {shown(r)}" for r in found.roots]
+def worktree_copy_count(found: AgentMap) -> int:
+    return sum(o.role == "worktree_copy" for o in found.occurrences)
+
+
+def scan_summary(found: AgentMap, list_warnings: bool = False) -> str:
+    """The numbers first: what was found, how many agents sit in more than one place."""
+    projects = len(found.projects)
+    globals_ = sum(o.scope == "global" for o in found.occurrences)
+    roots = len(found.roots)
+    lines = [
+        "Summary",
+        f"  {roots} root{'' if roots == 1 else 's'}, {projects} "
+        f"project{'' if projects == 1 else 's'}, "
+        f"{globals_} global agent{'' if globals_ == 1 else 's'}",
+        f"  agents with identical copies: {len(_groups(found, 'identical'))}, "
+        f"with divergent copies: {len(_groups(found, 'divergent'))}, "
+        f"only in a worktree: {len(_worktree_lines(found, True))}",
+    ]
+    if list_warnings:
+        lines += [f"  warning: {shown(w)}" for w in found.warnings]
+    elif found.warnings:
+        count = len(found.warnings)
+        lines.append(f"  {count} warning{'' if count == 1 else 's'}: see Warnings below")
+    return "\n".join(lines) + "\n"
+
+
+GLOSS = {
+    "worktree only": "the agent is in a linked worktree but not in the main checkout",
+    "worktree copy differs": "a linked worktree holds a changed copy of a main-checkout agent",
+    "canonical inferred": "no main checkout was found, so the first worktree by path stands in",
+}
+
+
+def _short(path: str, found: AgentMap) -> str:
+    """A path in a user folder, which `Global` printed in full once, is shown relative to it."""
+    for g in found.globals:
+        if PurePath(path).is_relative_to(g.path):
+            return f"[{TOOL_NAMES[g.platform]} user folder]/{PurePath(path).relative_to(g.path)}"
+    return path
+
+
+def _grouped(occurrences: Sequence[Occurrence]) -> list[tuple[Platform, str, list[Occurrence]]]:
+    members: dict[tuple[Platform, str], list[Occurrence]] = defaultdict(list)
+    for o in occurrences:
+        members[(o.platform, o.name)].append(o)
+    return [(p, n, occ) for (p, n), occ in sorted(members.items())]
+
+
+def scan_text(found: AgentMap, max_projects: int | None = None, verbose: bool = False) -> str:
+    lines = [scan_summary(found).rstrip("\n"), "Roots"] + [f"  {shown(r)}" for r in found.roots]
     lines.append("Global")
     for g in found.globals:
         lines.append(
@@ -424,21 +472,36 @@ def scan_text(found: AgentMap, max_projects: int | None = None) -> str:
         lines.append("  none")
     lines.append("Relations")
     empty = True
+    words: list[str] = (
+        ["canonical inferred"] if any(p.canonical_inferred for p in found.projects) else []
+    )
     kinds: tuple[Relation, ...] = ("identical", "divergent")
     for relation in kinds:
         for platform, name, members in _groups(found, relation):
             empty = False
             lines.append(f"  {relation}: {platform} {shown(name)} ({len(members)} copies)")
-            for o in members:
-                suffix = f" sha256:{o.content_hash[:12]}" if relation == "divergent" else ""
-                lines.append(f"    {shown(o.path)}{suffix}")
-    for only, title in ((False, "worktree copy differs"), (True, "worktree only")):
-        for o in _worktree_lines(found, only):
+            if verbose:
+                for o in members:
+                    suffix = f" sha256:{o.content_hash[:12]}" if relation == "divergent" else ""
+                    lines.append(f"    {shown(_short(o.path, found))}{suffix}")
+    for only, word in ((False, "worktree copy differs"), (True, "worktree only")):
+        for platform, name, members in _grouped(_worktree_lines(found, only)):
             empty = False
-            lines.append(f"  {title}: {o.platform} {shown(o.name)}")
-            lines.append(f"    {shown(o.path)}")
+            count = len(members)
+            if only:
+                what = f"worktree only ({count} cop{'y' if count == 1 else 'ies'})"
+            else:
+                what = f"{count} worktree cop{'y differs' if count == 1 else 'ies differ'}"
+            lines.append(f"  {platform} {shown(name)}: {what}")
+            if word not in words:
+                words.append(word)
+            if verbose:
+                lines += [f"    {shown(o.path)}" for o in members]
     if empty:
         lines.append("  none")
+    if not verbose and not empty:
+        lines.append("  (paths: add --verbose)")
+    lines += [f"  {word}: {GLOSS[word]}" for word in words]
     lines.append("Warnings")
     lines += [f"  {shown(w)}" for w in found.warnings] or ["  none"]
     lines.append(NOT_READ_TEXT)

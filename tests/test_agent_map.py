@@ -146,7 +146,12 @@ def test_worktree_copy_does_not_inflate_groups():
     assert sorted(o.relation for o in relations.values()) == ["divergent", "identical"]
     (extra,) = occurrences(found, "only_wt")
     assert (extra.relation, extra.worktree_only) == ("unique", True)
-    assert "Relations\n  worktree copy differs: claude x" in scan_text(found)
+    text = scan_text(found)
+    assert "  claude x: 1 worktree copy differs\n" in text
+    assert "  claude only_wt: worktree only (1 copy)\n" in text
+    assert "worktree only: the agent is in a linked worktree" in text
+    assert "/r/w1/.claude/agents" not in text  # paths only under --verbose
+    assert "/r/w1/.claude/agents" in scan_text(found, verbose=True)
 
 
 def test_canonical_inferred_when_main_has_no_agents():

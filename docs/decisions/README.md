@@ -29,3 +29,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0025 The Agents page by scope (Proposed)](0025-agents-by-scope.md)
 - [0026 Say on the web when no quality test was run, and how to run one (Proposed)](0026-quality-howto-on-the-web.md)
 - [0027 Guided first run: `agentcellar start` and a first-use hint (Proposed)](0027-guided-start.md)
+- [0028 Basics first: list, manage, migrate, see what agents do; evaluation is phase 2 (Proposed)](0028-basics-first-evaluation-phase-2.md)

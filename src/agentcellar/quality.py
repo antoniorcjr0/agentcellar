@@ -32,8 +32,8 @@ from agentcellar.tasks import L3, StoredTasks, l3_data, l3_for, l3_lines
 from agentcellar.translate import scan_instructions, tool_names
 
 LIMIT = (
-    "This checks structure, not whether the agent works well; that needs running it, "
-    "which a later release will do."
+    "This checks structure, not whether the agent works well; that needs running it. "
+    "You run those tests yourself: see `agentcellar eval --help` for L2 and L3."
 )
 LEVELS_NOTE = "L4 and above are not measured by this version"
 L3_LEVEL = "L3"

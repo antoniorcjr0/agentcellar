@@ -12,11 +12,17 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import cast
+from pathlib import Path, PurePath
+from typing import Any, cast
 
 from agentcellar import __version__
-from agentcellar.agent_map import scan_data, scan_text, shown
+from agentcellar.agent_map import (
+    scan_data,
+    scan_summary,
+    scan_text,
+    shown,
+    worktree_copy_count,
+)
 from agentcellar.cellar import (
     CellarError,
     adopt,
@@ -87,7 +93,13 @@ from agentcellar.map_fs import DEFAULT_DEPTH, current_project_root, default_root
 from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
 from agentcellar.quality import agent_folders, build_report, check_data, check_text, summary
 from agentcellar.quality_rules import RULES
-from agentcellar.replica_files import apply_plan, make_plan, promote_request, read_manifest
+from agentcellar.replica_files import (
+    apply_plan,
+    make_plan,
+    promote_request,
+    read_manifest,
+    replicate_target,
+)
 from agentcellar.replicate import (
     Plan,
     ReplicationError,
@@ -113,6 +125,7 @@ from agentcellar.routing import (
     result_record,
     sample,
 )
+from agentcellar.show import build_card, other_platform, render_card, translation_line
 from agentcellar.sources import (
     Loaded,
     SourceError,
@@ -149,8 +162,43 @@ UNPAIRED_COLUMNS = ("PLATFORM", "NAME", "HINT")
 CONFIRMATION = "Write these files? Type y to confirm: "
 START_COMMAND = "agentcellar start"
 HINT = f"First time here? Run: {START_COMMAND}"
-HINT_COMMANDS = frozenset({"list", "find", "scan", "status", "check", "where", "ui"})
+HINT_COMMANDS = frozenset(
+    {"list", "show", "find", "replicate", "promote", "scan", "status", "check", "where", "ui"}
+)
 UI_PORT = 8765
+FIND_WIDTH = 100
+MIN_DESCRIPTION = 20
+SOURCE_LABELS = 2
+MAIN_COMMANDS = {
+    "start": "first run, guided",
+    "list": "your agents and what they do",
+    "show": "one agent in detail",
+    "find": "which agent fits a task",
+    "replicate": "copy a Claude agent to Codex, or back",
+    "promote": "make a project agent available everywhere in the same tool",
+    "ui": "the read-only page",
+}
+ADVANCED_COMMANDS = (
+    "scan",
+    "init",
+    "where",
+    "sources",
+    "status",
+    "adopt",
+    "history",
+    "restore",
+    "serve",
+)
+EVALUATION_COMMANDS = ("check", "eval")
+REPLICATE_TEXT = (
+    "Copy this Claude agent to Codex (or a Codex agent to Claude), translated.\n"
+    "It shows the plan and asks once before it writes."
+)
+PROMOTE_TEXT = (
+    "Make this project agent available everywhere for the same tool (its user folder).\n"
+    "It shows the plan and asks once before it writes."
+)
+MORE_COMMANDS = "More commands: agentcellar --help-all"
 
 
 def limit_argument(text: str) -> int:
@@ -184,11 +232,34 @@ def depth_argument(text: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="agentcellar")
+    parser = argparse.ArgumentParser(
+        prog="agentcellar",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=MORE_COMMANDS,
+    )
     parser.add_argument("--version", action="version", version=f"agentcellar {__version__}")
+    parser.add_argument("--help-all", action="store_true", help="show every command, grouped")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
-    sources = commands.add_parser("sources", help="manage the registered source folders")
+    def new_command(name: str, help: str, **kwargs: Any) -> argparse.ArgumentParser:
+        """Only the main commands are listed in `--help`; `--help-all` lists the rest."""
+        listed: dict[str, Any] = {"help": MAIN_COMMANDS[name]} if name in MAIN_COMMANDS else {}
+        return commands.add_parser(
+            name,
+            **listed,
+            description=help,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            **kwargs,
+        )
+
+    new_command("help", "show the help of every command", add_help=False).add_argument(
+        "topic", nargs="?", choices=["all"]
+    )
+    show = new_command("show", MAIN_COMMANDS["show"])
+    show.add_argument("name")
+    show.add_argument("--platform", choices=PLATFORMS)
+
+    sources = new_command("sources", help="manage the registered source folders")
     actions = sources.add_subparsers(dest="action", required=True)
     add = actions.add_parser("add", help="register a folder of agent files")
     add.add_argument("path")
@@ -197,45 +268,47 @@ def build_parser() -> argparse.ArgumentParser:
     remove = actions.add_parser("remove", help="unregister a folder")
     remove.add_argument("path")
 
-    listing = commands.add_parser("list", help="list the agents found in the registered folders")
+    listing = new_command("list", help=MAIN_COMMANDS["list"])
     listing.add_argument("--platform", choices=PLATFORMS)
     listing.add_argument("--source", metavar="PATH")
     listing.add_argument("--json", action="store_true", dest="as_json")
 
-    finder = commands.add_parser("find", help="find the agents that fit a task")
+    finder = new_command("find", help=MAIN_COMMANDS["find"])
     finder.add_argument("task")
     finder.add_argument("--limit", type=limit_argument, default=DEFAULT_LIMIT, metavar="N")
     finder.add_argument("--platform", choices=PLATFORMS)
     finder.add_argument("--source", metavar="PATH")
     finder.add_argument("--json", action="store_true", dest="as_json")
+    finder.add_argument("--verbose", action="store_true", help="show the full path of every copy")
 
-    adopter = commands.add_parser("adopt", help="copy an agent into the cellar")
+    adopter = new_command("adopt", help="copy an agent into the cellar")
     adopter.add_argument("name")
     adopter.add_argument("--platform", choices=PLATFORMS)
     adopter.add_argument("--source", metavar="PATH")
 
-    history = commands.add_parser("history", help="list the versions of a cellared agent")
+    history = new_command("history", help="list the versions of a cellared agent")
     history.add_argument("name")
     history.add_argument("--platform", choices=PLATFORMS)
 
-    restorer = commands.add_parser("restore", help="bring back an earlier version of an agent")
+    restorer = new_command("restore", help="bring back an earlier version of an agent")
     restorer.add_argument("name")
     restorer.add_argument("version", metavar="VERSION")
     restorer.add_argument("--platform", choices=PLATFORMS)
 
-    commands.add_parser("status", help="compare the cellar with the registered sources")
+    new_command("status", help="compare the cellar with the registered sources")
 
-    place = commands.add_parser("where", help="show where Claude Code and Codex look for agents")
+    place = new_command("where", help="show where Claude Code and Codex look for agents")
     place.add_argument("--json", action="store_true", dest="as_json")
 
-    scanner = commands.add_parser(
+    scanner = new_command(
         "scan", help="map the agents found under some folders; reads only, writes nothing"
     )
     scanner.add_argument("roots", nargs="*", metavar="ROOT")
     scanner.add_argument("--max-depth", type=depth_argument, default=DEFAULT_DEPTH, metavar="N")
     scanner.add_argument("--json", action="store_true", dest="as_json")
+    scanner.add_argument("--verbose", action="store_true", help="print the path of every copy")
 
-    checker = commands.add_parser(
+    checker = new_command(
         "check", help="check the structure of your agents; reads only, no model, no score"
     )
     checker.add_argument("name", nargs="?")
@@ -243,7 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
     checker.add_argument("--json", action="store_true", dest="as_json")
     checker.add_argument("--report", metavar="FILE")
 
-    evaluator = commands.add_parser(
+    evaluator = new_command(
         "eval", help="measure whether the right agent is chosen (L2) and does the task well (L3)"
     )
     evaluation = evaluator.add_subparsers(dest="action", required=True)
@@ -280,32 +353,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     runner.add_argument("--yes", action="store_true", help="skip the question, not the variable")
 
-    replicator = commands.add_parser(
-        "replicate", help="translate an agent to the other platform, after you confirm a plan"
-    )
+    replicator = new_command("replicate", help=REPLICATE_TEXT)
     replicator.add_argument("name")
-    replicator.add_argument("--to", required=True, choices=PLATFORMS)
+    replicator.add_argument(
+        "--to", choices=PLATFORMS, help="the target tool; default: the other tool of the agent"
+    )
     replicator.add_argument("--platform", choices=PLATFORMS)
     replicator.add_argument("--target-dir", metavar="PATH")
     replicator.add_argument("--dry-run", action="store_true")
     replicator.add_argument("--yes", action="store_true")
 
-    promoter = commands.add_parser(
-        "promote", help="copy an agent to the user folder of a tool, after you confirm a plan"
-    )
+    promoter = new_command("promote", help=PROMOTE_TEXT)
     promoter.add_argument("name")
     promoter.add_argument("--platform", choices=PLATFORMS)
     promoter.add_argument("--to", choices=PLATFORMS)
     promoter.add_argument("--dry-run", action="store_true")
     promoter.add_argument("--yes", action="store_true")
 
-    commands.add_parser("serve", help="run the read-only MCP server on stdio")
+    new_command("serve", help="run the read-only MCP server on stdio")
 
-    setup = commands.add_parser(
+    setup = new_command(
         "init", help="find your agent folders and tools, and set up after you confirm each step"
     )
     setup.add_argument("--yes", action="store_true")
     setup.add_argument("--dry-run", action="store_true")
+    setup.add_argument("--verbose", action="store_true", help="show the scan detail and the paths")
     setup.add_argument("--skip-sources", action="store_true")
     setup.add_argument("--skip-mcp", action="store_true")
     setup.add_argument(
@@ -317,7 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--roots", nargs="+", metavar="PATH", help="folders to scan, without a prompt"
     )
 
-    start = commands.add_parser(
+    start = new_command(
         "start", help="first time? a guided tour: look, scan, set up, check; asks before each step"
     )
     start.add_argument(
@@ -329,9 +401,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--roots", nargs="+", metavar="PATH", help="folders to scan, without a prompt"
     )
 
-    web = commands.add_parser("ui", help="show your agents on a read-only page on 127.0.0.1")
+    web = new_command("ui", help="show your agents on a read-only page on 127.0.0.1")
     web.add_argument("--port", type=port_argument, default=UI_PORT, metavar="N")
     web.add_argument("--no-open", action="store_true", help="do not open a browser")
+    order = list(MAIN_COMMANDS)
+    commands._choices_actions.sort(key=lambda a: order.index(a.dest))
     return parser
 
 
@@ -393,23 +467,66 @@ def format_summary(listing: Listing) -> str:
     return ", ".join(f"{key}: {value}" for key, value in counts.items())
 
 
-def format_find_table(result: FindResult) -> str:
+def copy_label(path: str, home: Path) -> str:
+    """The project (or `user`) a copy of an agent lives in: the folder above `<tool>/agents`."""
+    parts = PurePath(path).parts
+    if "agents" in parts:
+        holder = PurePath(*parts[: len(parts) - 1 - parts[::-1].index("agents") - 1])
+        return "user" if holder == home else holder.name or str(holder)
+    return PurePath(path).parent.name
+
+
+def sources_text(paths: Sequence[str], home: Path, verbose: bool) -> str:
+    if verbose:
+        return printable(", ".join(paths))
+    labels = list(dict.fromkeys(copy_label(p, home) for p in paths))
+    shown_labels = labels[:SOURCE_LABELS] + (["..."] if len(labels) > SOURCE_LABELS else [])
+    count = f"{len(paths)} cop{'y' if len(paths) == 1 else 'ies'}"
+    return printable(f"{count} ({', '.join(shown_labels)})")
+
+
+def clip(text: str, width: int) -> str:
+    return text if len(text) <= width else text[: width - 3] + "..."
+
+
+def fit_columns(
+    rows: Sequence[tuple[str, ...]], width: int, minimum: dict[int, int]
+) -> list[tuple[str, ...]]:
+    """Clip the widest of the columns named in `minimum` until a row fits in `width`."""
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+    gaps = 2 * (len(widths) - 1)
+    while sum(widths) + gaps > width:
+        column = max(minimum, key=lambda i: widths[i] - minimum[i])
+        if widths[column] <= minimum[column]:
+            break
+        widths[column] -= 1
+    return [tuple(clip(cell, widths[i]) for i, cell in enumerate(row)) for row in rows]
+
+
+def format_find_table(result: FindResult, verbose: bool = False, home: Path | None = None) -> str:
     count = len(result.candidates)
     if not count:
         return "no agent matches"
     verdict = "1 candidate" if count == 1 else f"{count} candidates"
-    rows = [FIND_COLUMNS] + [
+    base = home or Path.home()
+    rows: list[tuple[str, ...]] = [
         (
             str(c.rank),
-            printable(c.name),
+            printable(c.name) + (" (weak)" if c.weak else ""),
             ", ".join(c.platforms),
-            shorten(c.description),
-            printable(", ".join(c.source_paths)),
+            printable(c.description),
+            sources_text(c.source_paths, base, verbose),
             cellar_label(c.in_cellar, c.source_differs),
         )
         for c in result.candidates
     ]
-    return verdict + "\n" + format_rows(rows)
+    if verbose:
+        rows = [(*r[:3], shorten(r[3]), *r[4:]) for r in rows]
+    else:
+        rows = fit_columns([FIND_COLUMNS, *rows], FIND_WIDTH, {1: 12, 3: MIN_DESCRIPTION, 4: 20})[
+            1:
+        ]
+    return verdict + "\n" + format_rows([FIND_COLUMNS, *rows])
 
 
 def run_sources(args: argparse.Namespace) -> int:
@@ -506,7 +623,7 @@ def run_find(args: argparse.Namespace) -> int:
     if args.as_json:
         sys.stdout.write(json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n")
     else:
-        print(format_find_table(result))
+        print(format_find_table(result, args.verbose))
     return 0
 
 
@@ -571,8 +688,42 @@ def run_restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_show(args: argparse.Namespace) -> int:
+    """One agent in detail. Reads only: the plan of `replicate` is made and never applied."""
+    home = agentcellar_home()
+    loaded = load_agents(home, args.platform) if home.is_dir() else Loaded(True, [], [], ())
+    print_warnings(loaded.skipped)
+    named = [a for a in loaded.agents if a.name == args.name]
+    if not named:
+        print(
+            f"error: no agent named {printable(args.name)!r} among the registered agents "
+            "(see `agentcellar list`)",
+            file=sys.stderr,
+        )
+        return 2
+    users = [p.path for p in read_model().places if p.reason == "user"]
+    store = CellarFiles(home)
+    cards = []
+    for platform in PLATFORMS:
+        copies = [a for a in named if a.platform == platform]
+        if not copies:
+            continue
+        card = build_card(copies, users)
+        request = Request(card.name, other_platform(platform), platform)
+        try:
+            line = translation_line(card, make_plan(home, store, request))
+        except CellarError as exc:
+            line = translation_line(card, None, str(exc))
+        cards.append(render_card(card, line))
+    print("\n".join(cards), end="")
+    return 0
+
+
 def run_replicate(args: argparse.Namespace) -> int:
     try:
+        if args.to is None:
+            with opened_cellar() as store:
+                args.to = replicate_target(agentcellar_home(), store, args.name, args.platform)
         source = source_platform(args.to, args.platform)
     except ReplicationError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -702,7 +853,7 @@ def run_scan(args: argparse.Namespace) -> int:
     if args.as_json:
         sys.stdout.write(json.dumps(scan_data(mapped), indent=2, ensure_ascii=False) + "\n")
     else:
-        print(scan_text(mapped), end="")
+        print(scan_text(mapped, verbose=args.verbose), end="")
     return 0
 
 
@@ -1104,7 +1255,7 @@ def choose_roots(args: argparse.Namespace, ask_user: bool) -> list[str] | None:
 
 def choose_folders(proposal: Proposal) -> tuple[Proposed, ...] | None:
     while True:
-        answer = ask(f"Register which folders? [{SELECTION_HELP}; Enter = all]: ")
+        answer = ask(f"Register which folders? [{SELECTION_HELP}]: ")
         if answer is None:
             return None
         if (picked := parse_selection(answer, proposal)) is not None:
@@ -1126,10 +1277,17 @@ def run_init_map(args: argparse.Namespace, home: Path) -> int:
     mapped = map_roots(
         [Path(r).expanduser() for r in roots], DEFAULT_DEPTH, os.environ, str(Path.home())
     )
-    print(scan_text(mapped, MAX_TABLE_PROJECTS), end="")
-    print(f"Scanned {len(mapped.roots)} root(s) in {clock() - started:.1f}s\n")
+    verbose = getattr(args, "verbose", False)
+    if verbose:
+        print(scan_text(mapped, MAX_TABLE_PROJECTS, True), end="")
+    else:
+        print(scan_summary(mapped, True), end="")
+    print(f"Scanned {len(mapped.roots)} root(s) in {clock() - started:.1f}s")
+    if not verbose:
+        print("".join(f"  {shown(r)}\n" for r in mapped.roots), end="")
+    print()
     proposal = propose(mapped, registered_paths(home))
-    print(render_proposal(proposal), end="")
+    print(render_proposal(proposal, worktree_copy_count(mapped)), end="")
     picked = proposal.items
     if ask_user and proposal.items:
         chosen = choose_folders(proposal)
@@ -1161,21 +1319,19 @@ def run_init_map(args: argparse.Namespace, home: Path) -> int:
     by_path = {i.path: i for i in picked}
     outcomes: list[Outcome] = []
     sources = [s for s in steps if s.kind == "source"]
-    agreed = args.yes or not sources
-    if not agreed:
-        count = f"{len(sources)} folder{'' if len(sources) == 1 else 's'}"
-        agreed = ask(f"Register these {count}? [y/N] ") == "y"
-    for step in sources:
-        outcomes.append(execute(step, home) if agreed else Outcome(step, "declined"))
-        print(render_outcome(outcomes[-1]))
+    for step in sources:  # the answer to the numbered list was the one confirmation
+        outcomes.append(execute(step, home))
+        if verbose or outcomes[-1].status != "done":
+            print(render_outcome(outcomes[-1]))
     for step in (s for s in steps if s.kind == "mcp"):
         if not args.yes and ask(prompt(step, len(steps))) != "y":
             outcomes.append(Outcome(step, "declined"))
         else:
             outcomes.append(execute(step, home))
         print(render_outcome(outcomes[-1]))
-    print()
-    print(render_summary(outcomes))
+    if text := render_summary(outcomes, verbose):
+        print()
+        print(text)
     done = [
         by_path[o.step.target] for o in outcomes if o.status == "done" and o.step.kind == "source"
     ]
@@ -1392,6 +1548,8 @@ def dispatch(args: argparse.Namespace) -> int:
         return run_ui(args)
     if args.command == "start":
         return run_start(args)
+    if args.command == "show":
+        return run_show(args)
     return run_list(args)
 
 
@@ -1406,6 +1564,28 @@ def cellar_is_empty() -> bool:
         return False  # the error itself is the message
 
 
+def command_summaries(parser: argparse.ArgumentParser) -> dict[str, str]:
+    """The first line of every command's description, by name."""
+    action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    return {name: (sub.description or "").splitlines()[0] for name, sub in action.choices.items()}
+
+
+def help_all(parser: argparse.ArgumentParser) -> str:
+    lines = command_summaries(parser)
+    groups = (
+        ("Main", tuple(MAIN_COMMANDS)),
+        ("Advanced", ADVANCED_COMMANDS),
+        ("Evaluation (early, phase 2)", EVALUATION_COMMANDS),
+    )
+    out = ["usage: agentcellar COMMAND [options]", ""]
+    for title, names in groups:
+        out.append(f"{title}:")
+        out += [f"  {name:<11}{MAIN_COMMANDS.get(name, lines[name])}" for name in names]
+        out.append("")
+    out.append("Run agentcellar COMMAND --help for the options of one command.")
+    return "\n".join(out) + "\n"
+
+
 def first_help(parser: argparse.ArgumentParser) -> str:
     return parser.format_help() + f"\nFirst time? Run: {START_COMMAND}\n"
 
@@ -1413,6 +1593,12 @@ def first_help(parser: argparse.ArgumentParser) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.help_all or (args.command == "help" and args.topic == "all"):
+        print(help_all(parser), end="")
+        return 0
+    if args.command == "help":
+        parser.print_help()
+        return 0
     if args.command is None:
         print(first_help(parser), end="")
         return 0
@@ -1420,7 +1606,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         code = dispatch(args)
     except (SourceError, CellarError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
-        return 1
+        code = 1
     if args.command in HINT_COMMANDS and not getattr(args, "as_json", False) and cellar_is_empty():
         print(HINT, file=sys.stderr)  # stderr: stdout stays clean for pipes and JSON
     return code

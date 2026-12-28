@@ -49,6 +49,24 @@ def _span(tokens: Sequence[str], wanted: set[str]) -> int | None:
     return best
 
 
+def strong_hits(
+    query_tokens: Sequence[str],
+    hits: Sequence[tuple[int, float]],
+    fields: Sequence[Mapping[str, str]],
+) -> set[int]:
+    """The indexes of the strong hits (see `apply_floor`)."""
+    wanted = {t for t in query_tokens if t not in GENERIC_TERMS}
+    chore = 2 * len(wanted & CHORE_TERMS) > len(wanted)
+    strong: set[int] = set()
+    for index, _ in hits:
+        tokens = {t for name in GATE_FIELDS for t in tokenize(fields[index].get(name, ""))}
+        if wanted & tokens:
+            anywhere = tokens | set(tokenize(fields[index].get("instructions", "")))
+            if not chore or len(wanted & anywhere) >= 2:
+                strong.add(index)
+    return strong
+
+
 def apply_floor(
     query_tokens: Sequence[str],
     hits: Sequence[tuple[int, float]],
@@ -67,13 +85,8 @@ def apply_floor(
     wanted = {t for t in query_tokens if t not in GENERIC_TERMS}
     if not wanted:
         return []
-    chore = 2 * len(wanted & CHORE_TERMS) > len(wanted)
-    for index, _ in hits:
-        tokens = {t for name in GATE_FIELDS for t in tokenize(fields[index].get(name, ""))}
-        if wanted & tokens:
-            anywhere = tokens | set(tokenize(fields[index].get("instructions", "")))
-            if not chore or len(wanted & anywhere) >= 2:
-                return list(hits)
+    if strong_hits(query_tokens, hits, fields):
+        return list(hits)
     kept = []
     for index, score in hits:
         span = _span(tokenize(fields[index].get("instructions", "")), wanted)

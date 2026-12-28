@@ -1,3 +1,6 @@
+Summary
+  1 root, 2 projects, 0 global agents
+  agents with identical copies: 0, with divergent copies: 0, only in a worktree: 1
 Roots
   <ROOT>/work
 Global
@@ -7,10 +10,12 @@ Projects
   <ROOT>/work/team: claude 2, codex 0, worktree copies 1
   <ROOT>/work/w1 (canonical inferred): claude 1, codex 0, worktree copies 1
 Relations
-  worktree copy differs: claude y
-    <ROOT>/work/team-wt/.claude/agents/y.md
-  worktree only: claude z
-    <ROOT>/work/team-wt/.claude/agents/z.md
+  claude y: 1 worktree copy differs
+  claude z: worktree only (1 copy)
+  (paths: add --verbose)
+  canonical inferred: no main checkout was found, so the first worktree by path stands in
+  worktree copy differs: a linked worktree holds a changed copy of a main-checkout agent
+  worktree only: the agent is in a linked worktree but not in the main checkout
 Warnings
   none
 not read: managed settings, --agents, plugins

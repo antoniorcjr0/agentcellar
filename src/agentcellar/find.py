@@ -11,9 +11,10 @@ from typing import Any
 
 from agentcellar.listing import build_listing
 from agentcellar.models import PLATFORMS, Agent, CellarState
-from agentcellar.retrieval import Bm25Retriever, Retriever, apply_floor, tokenize
+from agentcellar.retrieval import Bm25Retriever, Retriever, apply_floor, strong_hits, tokenize
 
 DEFAULT_LIMIT = 5
+WEAK_ONLY_BELOW = 3  # heuristic: weak hits ride along only when fewer strong hits than this
 MIN_LIMIT = 1
 MAX_LIMIT = 20
 SCORE_DIGITS = 4
@@ -46,6 +47,7 @@ class Candidate:
     score: float
     in_cellar: bool = False
     source_differs: bool = False
+    weak: bool = False  # the name or description holds no query word; kept only as a fallback
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -57,6 +59,7 @@ class Candidate:
             "score": self.score,
             "in_cellar": self.in_cellar,
             "source_differs": self.source_differs,
+            **({"weak": True} if self.weak else {}),
         }
 
 
@@ -99,6 +102,7 @@ def find(
     ordered = sorted(agents, key=lambda a: (a.platform, a.name, a.source_path))
     tokens = tokenize(query)
     hits: list[tuple[int, float]] = []
+    strong: set[int] = set()
     if tokens and ordered:
         documents = [
             {
@@ -114,6 +118,7 @@ def find(
             for a in ordered
         ]
         hits = apply_floor(tokens, found, texts)
+        strong = strong_hits(tokens, hits, texts)
 
     by_name: defaultdict[str, list[Agent]] = defaultdict(list)
     for agent in ordered:
@@ -127,6 +132,9 @@ def find(
     ranked = sorted(
         best.items(), key=lambda item: (-item[1][0], by_name[item[0]][0].platform, item[0])
     )
+    strong_names = {ordered[i].name for i in strong}
+    if strong_names and len(strong_names) >= WEAK_ONLY_BELOW:
+        ranked = [item for item in ranked if item[0] in strong_names]
     candidates = tuple(
         Candidate(
             name=name,
@@ -137,6 +145,7 @@ def find(
             score=score,
             in_cellar=any((a.platform, a.name) in state for a in by_name[name]),
             source_differs=any(state.get((a.platform, a.name), False) for a in by_name[name]),
+            weak=name not in strong_names,
         )
         for rank, (name, (score, agent)) in enumerate(ranked[:limit], start=1)
     )

@@ -16,11 +16,12 @@ DESCRIPTION_WIDTH = 120
 NAV = (
     ("/", "Agents"),
     ("/map", "Map"),
-    ("/quality", "Quality"),
     ("/pairs", "Pairs"),
     ("/status", "Status"),
     ("/setup", "Setup"),
+    ("/quality", "Evaluation (early)"),
 )
+SECONDARY_NAV = "/quality"  # phase 2 (ADR 0028): last, and visually quieter
 
 
 class Html(str):
@@ -101,12 +102,12 @@ def site_header(current: str) -> Html:
         void("source", srcset="/static/logo-dark.png", media="(prefers-color-scheme: dark)"),
         void("img", src="/static/logo-light.png", alt="AgentCellar", width=92, height=85),
     )
-    items = [
-        link(url, text)
-        if url != current
-        else element("a", text, href=url, **{"aria-current": "page"})
-        for url, text in NAV
-    ]
+    items = []
+    for url, text in NAV:
+        extra: dict[str, object] = {"cls": "secondary"} if url == SECONDARY_NAV else {}
+        if url == current:
+            extra["aria-current"] = "page"
+        items.append(element("a", text, href=url, **extra))
     return element(
         "header",
         element("a", logo, href="/", cls="brand"),

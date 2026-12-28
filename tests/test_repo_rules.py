@@ -117,6 +117,7 @@ CORE: list[str] = [
     "init_plan.py",
     "locations.py",
     "agent_map.py",
+    "show.py",
     "quality_rules.py",
     "quality.py",
     "routing.py",
@@ -236,3 +237,23 @@ def test_no_language_model_client_inside_agentcellar():
         for p in SRC.rglob("*.py")
     }
     assert {k: v for k, v in bad.items() if v} == {}
+
+
+# -- the README only names commands that exist (ADR 0028) -------------------------------------
+
+
+def test_readme_commands_match_the_parser():
+    from agentcellar import cli
+
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    code = re.findall(r"`([^`\n]+)`", text) + re.findall(r"```[a-z]*\n(.*?)```", text, re.S)
+    commands = set(cli.command_summaries(cli.build_parser()))
+    mentioned = {
+        word
+        for chunk in code
+        for word in re.findall(r"(?<![\w/.-])agentcellar (?!-)([a-z][\w-]*)", chunk)
+    }
+    unknown = mentioned - commands
+    assert not unknown, f"the README names commands the parser does not have: {sorted(unknown)}"
+    for name in cli.MAIN_COMMANDS:
+        assert name in mentioned, f"the README never shows `agentcellar {name}`"

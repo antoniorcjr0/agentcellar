@@ -130,6 +130,7 @@ nav a {
   text-decoration: none;
   border-bottom: 3px solid transparent;
 }
+nav a.secondary { color: var(--text-muted); font-weight: 400; font-size: var(--size-small); }
 nav a:hover { border-bottom-color: var(--line); }
 nav a[aria-current="page"] { color: var(--link); border-bottom-color: var(--fill-brand); }
 .version { margin-left: auto; color: var(--text-muted); font-size: var(--size-small); }

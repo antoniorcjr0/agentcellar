@@ -116,7 +116,7 @@ def test_where_gives_the_personal_folder_no_trust_state(env, monkeypatch, variab
     make_folder(target, {"x.toml": codex_text("x")})
     code, out, _ = env.run("where")
     assert code == 0
-    line = next(ln for ln in out.splitlines() if str(target) in ln)
+    line = next(ln for ln in out.splitlines() if str(target) in ln or "$CODEX_HOME/agents" in ln)
     assert "trust" not in line and TRUST_WARNING not in out
 
 

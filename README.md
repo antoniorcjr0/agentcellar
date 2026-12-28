@@ -6,7 +6,7 @@
 </picture>
 
 **A local-first library for your Claude Code and Codex subagents.**
-Find the agent you already wrote, keep every version of it, and carry it to the other tool, only when you say so.
+List them, manage them, copy them from one tool to the other, and see what each one does. Nothing is written until you confirm a plan.
 
 [![CI](https://github.com/antoniorcjr0/agentcellar/actions/workflows/ci.yml/badge.svg)](https://github.com/antoniorcjr0/agentcellar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -27,18 +27,19 @@ AgentCellar keeps them in one place you control, with plain files, no database, 
 
 ## What you get
 
-| | | Command |
+Seven commands cover the basics (`agentcellar --help` shows only these; `agentcellar --help-all` shows the rest):
+
+| | What it does | Command |
 |---|---|---|
-| **See** | List the agents of both tools from the folders you register | `agentcellar list` |
-| **Find** | Ask "do I have an agent for this task?", in English or Portuguese | `agentcellar find "review a pull request"` |
-| **Keep** | Copy an agent into your own folder with numbered, restorable versions | `agentcellar adopt`, `history`, `restore` |
-| **Carry** | Translate an agent to the other tool, showing exactly what is carried and what is lost | `agentcellar replicate <name> --to codex` |
-| **Ask from your assistant** | An MCP server so Claude Code or Codex can look up and fetch agents | `agentcellar serve` |
-| **Map** | Find every agent on the machine, global versus project-only, with worktree copies grouped | `agentcellar scan`, `agentcellar init` |
-| **Share** | Copy a project agent into your user folder so every project sees it | `agentcellar promote <name>` |
-| **Check** | Structure rules for your agents, with a level per agent and no score | `agentcellar check` |
-| **Measure** | Does the tool pick the right agent (L2), and does the agent do its task (L3), with your plan quota only on your say-so | `agentcellar eval routing`, `eval run` |
-| **Look** | A read-only web page: agents grouped by scope (global, in a project, cellar only), versions and diffs, a preview of each translation, status and setup | `agentcellar ui` |
+| **Start** | A guided first run: look, scan, register your folders, check, open the page. Step 1 | `agentcellar start` |
+| **List** | Your agents of both tools and what they do, from the folders you registered | `agentcellar list` |
+| **See what one does** | One agent in detail: what it does, scope, tools, model, every file, and whether the other tool has it | `agentcellar show NAME` |
+| **Find** | Which agent fits a task. Matching is on English words | `agentcellar find "review a pull request"` |
+| **Migrate** | Copy this Claude agent to Codex, or a Codex agent to Claude, translated. Shows the plan and asks once | `agentcellar replicate NAME` |
+| **Manage** | Make this project agent available everywhere for the same tool (its user folder). Shows the plan and asks once | `agentcellar promote NAME` |
+| **Look** | A read-only web page: agents by scope, the map, copies and versions, a preview of each translation | `agentcellar ui` |
+
+Also available, under `--help-all`: `scan` and `init` (map and register your folders), `where`, `sources`, `status`, `adopt`, `history` and `restore` (numbered versions of an agent), and `serve` (an MCP server so Claude Code or Codex can look up agents). Evaluating agents (`check`, `eval`) is early work, described under [Phase 2](#phase-2-evaluating-agents-early).
 
 ## How it fits together
 
@@ -70,39 +71,37 @@ uvx --from git+https://github.com/antoniorcjr0/agentcellar agentcellar --version
 
 To work on the code instead, clone the repository and run `uv sync` (see [Contributing](#contributing)).
 
-Then run the guided first run. It walks through `where`, `scan`, `init`, a `check` summary and an offer to open the web page, explains each step in plain English and asks before each one. Nothing is written without your `y`, and it never touches the configuration of Claude Code or Codex. `agentcellar` with no arguments also tells you about it.
+Step 1 is the guided first run. It walks through `where`, `scan`, `init`, a `check` summary and an offer to open the web page, explains each step in plain English and asks before each one. Nothing is written without your `y`, and it never touches the configuration of Claude Code or Codex. `agentcellar` with no arguments also tells you about it.
 
 ```bash
 agentcellar start
 ```
 
-If you prefer to run the setup step alone, run the guided setup. It finds every agent folder under your project roots, shows the map, and registers the folders you choose after you confirm the exact list. `--dry-run` prints the map and the plan and changes nothing:
+If you prefer to run the setup step alone, run `agentcellar init`. It finds every agent folder under your project roots, prints a summary and one numbered list of the folders it proposes, and registers the ones you choose. Your typed answer is the confirmation, and Enter alone registers nothing. `--dry-run` prints the same and changes nothing:
 
 ```bash
 agentcellar init
 ```
 
 ```text
-Folders to scan for agents (read only):
+Summary
+  1 root, 2 projects, 3 global agents
+  agents with identical copies: 1, with divergent copies: 2, only in a worktree: 1
+Scanned 1 root(s) in 0.0s
   ~/Projects
-Press Enter to accept, or type other folders (quote a path with spaces):
-...
+
 Proposed folders (nothing is registered until you confirm)
   1. Claude Code ~/.claude/agents (user): 2 agents
-  2. Claude Code ~/Projects/app/.claude/agents (project ~/Projects/app): 4 agents
-Register which folders? [all, global, none, or numbers such as 1 3 5; Enter = all]: all
-Register these 2 folders? [y/N] y
-...
-Changed
-  registered ~/.claude/agents
-  registered ~/Projects/app/.claude/agents
-To undo: agentcellar sources remove <folder>
-...
-Registered 6 agents in 2 folders (1 project).
+  2. Codex ~/.codex/agents (user): 1 agent
+  3. Claude Code ~/Projects/shop/.claude/agents (project): 3 agents
+2 worktree copies not proposed (see scan)
+Register which folders? [all, global, none, or numbers such as 1 3 5; Enter = none]: all
+
+Registered 3 folders, 6 agents (1 project). Undo all: run agentcellar sources remove PATH once per folder (--verbose prints each command).
 Next: agentcellar list, agentcellar ui
 ```
 
-Use `--roots PATH ...` to name the folders, `--yes` to accept the defaults, `--skip-scan` for the older flow. Run it again any time: it does nothing twice and says `nothing to do`. Registering a folder never changes the folder. The tool registration is the tool's own `mcp add` command, run only after you confirm it, and the summary prints the commands to undo each change. Details and limits are in [the reference](docs/reference.md#guided-setup).
+Use `--roots PATH ...` to name the folders, `--yes` to accept the defaults, `--verbose` for the scan detail and the paths, `--skip-scan` for the older flow. Run it again any time: it does nothing twice and says `nothing to do`. Registering a folder never changes the folder. The tool registration is the tool's own `mcp add` command, run only after its own confirmation. Details and limits are in [the reference](docs/reference.md#guided-setup).
 
 Or do the same by hand:
 
@@ -112,7 +111,13 @@ agentcellar list
 agentcellar find "turn my notes into a LinkedIn post"
 ```
 
-Search matches words in English. Portuguese or other languages need agents whose text is in that language: the tool does no translation. When no agent fits, `find` says so instead of listing weak matches.
+Search matches words in English. Agents written in another language only match words in that language: the tool does no translation. `find` lists the strong matches (a query word is in the agent's name or description); a weaker match, found only in the instructions, is shown marked `weak` and only when fewer than three are strong. When no agent fits, `find` says `no agent matches`. Full file paths are under `--verbose` or `--json`.
+
+See one agent in detail, and what migrating it would do:
+
+```bash
+agentcellar show cv-analyzer
+```
 
 Keep an agent and see its history:
 
@@ -122,17 +127,17 @@ agentcellar history cv-analyzer
 agentcellar status
 ```
 
-Preview a translation. `--dry-run` prints the plan and writes nothing:
+Copy a Claude agent to Codex (or a Codex agent to Claude), translated. `replicate NAME` picks the other tool, prints the plan, shows what is carried and what is lost, and asks once. Add `--to` to choose, and `--dry-run` to print the plan and write nothing:
 
 ```bash
-agentcellar replicate cv-analyzer --to codex --dry-run
+agentcellar replicate cv-analyzer --dry-run
 ```
 
-Make a project agent available everywhere. `promote` copies it, unchanged, into your user folder (`~/.claude/agents` or `$CLAUDE_CONFIG_DIR/agents`; `~/.codex/agents` or `$CODEX_HOME/agents`) after you confirm a plan. The project copy stays; a Claude project agent still wins over the user copy inside its own project:
+Make a project agent available everywhere for the same tool. `promote NAME` copies it, unchanged, into your user folder (`~/.claude/agents` or `$CLAUDE_CONFIG_DIR/agents`; `~/.codex/agents` or `$CODEX_HOME/agents`) after you confirm a plan. The project copy stays; a Claude project agent still wins over the user copy inside its own project:
 
 ```bash
 agentcellar promote cv-analyzer --dry-run
-agentcellar promote cv-analyzer --yes
+agentcellar promote cv-analyzer
 ```
 
 Browse it in a page on your machine:
@@ -188,23 +193,33 @@ Most agents live in project folders, and each git worktree of a repository holds
 
 <p align="center"><img src="docs/images/map.jpg" alt="The Map page: global agents side by side, then one block per project" width="820"></p> See [ADR 0018](docs/decisions/0018-web-map-page.md) (Proposed).
 
-## Check the quality of your agents
+## Phase 2: evaluating agents (early)
 
-`agentcellar check [<name>] [--platform P] [--json] [--report FILE]` looks at the structure of your registered agents: a description that is too short or never says when to use the agent, a Claude agent that inherits every tool, two agents that may compete for the same tasks, copies that differ between projects, a Codex file that Codex hides. Each finding has a rule id, `warn` or `info`, the evidence, a suggestion and how sure we are (`verified` with source and date, `inferred`, or `heuristic` for a threshold of ours). Each agent gets a level: `L0` loads in its tool, `L1` also has no `warn` finding. It reads only, uses no model and no network, and gives no score. **It checks structure, not whether the agent works well; that needs running it, which a later release will do**, and `L4 and above are not measured by this version`. Level `L2` (the right agent is chosen) comes from a stored routing result, and `L3` (the agent does its task well) from a stored task result, see below. `--report FILE` saves the same text to a new file and never overwrites one. See [ADR 0020](docs/decisions/0020-quality-check.md) (Proposed) and [the reference](docs/reference.md#check-the-quality-of-your-agents-agentcellar-check).
+The basics above come first. Evaluation comes after them and is early: it works, it is not the front door, and it is not listed in `agentcellar --help` (see `--help-all`). Each agent gets a level, with no score:
 
-## Measure whether the right agent is chosen
+| Level | Meaning | Where it comes from |
+|---|---|---|
+| L0 | the tool can load the agent | `agentcellar check` |
+| L1 | L0 and no `warn` finding | `agentcellar check` |
+| L2 | the right agent is chosen from its description | a routing result you run with `agentcellar eval routing` |
+| L3 | the agent does its task well | a task result you run with `agentcellar eval run` |
+| L4 and L5 | not measured by this version | |
+
+### Check the quality of your agents
+
+`agentcellar check [<name>] [--platform P] [--json] [--report FILE]` looks at the structure of your registered agents: a description that is too short or never says when to use the agent, a Claude agent that inherits every tool, two agents that may compete for the same tasks, copies that differ between projects, a Codex file that Codex hides. Each finding has a rule id, `warn` or `info`, the evidence, a suggestion and how sure we are (`verified` with source and date, `inferred`, or `heuristic` for a threshold of ours). Each agent gets a level: `L0` loads in its tool, `L1` also has no `warn` finding. It reads only, uses no model and no network, and gives no score. **It checks structure, not whether the agent works well; that needs running it; you run those tests yourself: see `agentcellar eval --help` for L2 and L3**, and `L4 and above are not measured by this version`. Level `L2` (the right agent is chosen) comes from a stored routing result, and `L3` (the agent does its task well) from a stored task result, see below. `--report FILE` saves the same text to a new file and never overwrites one. See [ADR 0020](docs/decisions/0020-quality-check.md) (Proposed) and [the reference](docs/reference.md#check-the-quality-of-your-agents-agentcellar-check).
+
+### Measure whether the right agent is chosen
 
 `agentcellar eval routing <set> --offline` asks the search behind `find` which agent fits each prompt of a routing set (a YAML list of `{prompt, expect}`, where `expect` is an agent name or `none`) and prints top-1, top-3, the correct "no match" rate and the prompts it got wrong. It uses no model, costs nothing, writes nothing and runs no program. `--live claude` or `--live codex` runs your own tool on the same prompts, one process per prompt, with copies of your agents that keep only the name and description, so it measures the description and never runs the real agent. It needs `AGENTCELLAR_RUN_LIVE=1`, shows a plan (runs, model, caps, the limitation) and waits for `y` (or `--yes`, which does not replace the variable). A live run uses your plan quota: the caps are 40 prompts on Claude Code with `haiku` and 30 on Codex with low reasoning effort. The result is stored per agent file in `evals/` under the AgentCellar home, and `agentcellar check` shows an L2 line: `reached` (recall of at least 0.8 and no false positive, with at least 5 prompts of each kind, a `heuristic`), `not reached`, `too small to rate`, `stale` (the file changed since the run) or `not measured`. The prompts in `tests/fixtures/routing/` are generic examples. See [ADR 0021](docs/decisions/0021-routing-eval.md) (Proposed) and [the reference](docs/reference.md#measure-routing-agentcellar-eval-routing).
 
-## Measure whether the agent does its task well
+### Measure whether the agent does its task well
 
 `agentcellar eval init <agent>` writes a commented `tasks.yml` for an agent into `evals/` under the AgentCellar home, and never overwrites one. A task has an `id`, a `prompt`, a `workspace` (a folder next to the file, copied fresh for each trial) and deterministic graders: `output_contains`, `output_matches`, `file_exists`, `file_contains`, `file_matches` and `command_exits_zero`. There is no model judge; a task may carry a `rubric` for a human, which is stored and shown but never scored. `agentcellar eval run <agent> --tool claude|codex [--trials K] [--tasks id,id] [--allow-commands] [--allow-tools] [--yes]` runs the **real agent file** on those tasks, K trials each (3 by default), in a temporary workspace in a temporary folder (for Codex also a Codex home under the user cache folder, `~/.cache/agentcellar` by default), all removed at the end. It needs `AGENTCELLAR_RUN_LIVE=1`, prints a plan (tasks x trials, model, caps of 300 s per run and 60 runs, the tools, the grader commands, a reminder that it uses your plan quota) and waits for `y`. By default the agent can only read (`Read, Grep, Glob` on Claude Code, a read-only sandbox on Codex); `--allow-tools` gives it the tools its file declares, and a tool that is allowed can run any action it is able to. A grader command runs only with `--allow-commands`, as an argument list with no shell. The report gives, per task, `c` of `n` trials passed, the pass rate, `pass@k` (some trial passed) and `pass^k` (all passed, for information). The result is stored as `tasks-<date>.json` beside the routing results, and `agentcellar check` shows an L3 line: `reached` (at least 5 scored tasks, K of at least 3 and a mean pass rate of at least 0.8, a `heuristic`, with the agent at L1 or L2, and at L2 if it has a routing result), `not reached`, `too small to rate`, `needs L1`, `needs L2` or `stale` (the agent file changed since the run). The demo in `tests/fixtures/tasks/` is generic. See [ADR 0022](docs/decisions/0022-task-eval.md) (Proposed) and [the reference](docs/reference.md#measure-tasks-agentcellar-eval-init-and-eval-run).
 
-## See the quality of your agents on the web page
+### See the evaluation on the web page
 
-`agentcellar ui` also serves **Quality** (`/quality`), read only. It shows the level of every agent (L0 to L5 as a ladder, with the reason an agent did not reach the next level), the findings of `check`, and the stored routing (L2) and task (L3) results with their date, tool, model and number of prompts or trials. A result for an older version of the agent file is marked **stale** and the level it supported is not claimed. There is no score. The page never runs a check or an evaluation: where something is missing it shows the command to copy (`agentcellar check <name>`, `agentcellar eval routing`, `agentcellar eval run`) and says that the last two use plan quota. The agent list has a Level column and the Map page a level badge per agent. `/quality/about` explains the six levels, the claim statuses and the sources, which were read from search excerpts and must be checked against the originals. When no test was ever run, the page says so and shows how to run one. See [ADR 0023](docs/decisions/0023-web-quality.md) (Proposed).
-
-<p align="center"><img src="docs/images/quality.jpg" alt="The Quality page: agents by level, with no L2 or L3 result yet" width="820"></p>
+`agentcellar ui` also serves **Evaluation (early)** (`/quality`), the last link in the navigation, read only. It shows the level of every agent (L0 to L5 as a ladder, with the reason an agent did not reach the next level), the findings of `check`, and the stored routing (L2) and task (L3) results with their date, tool, model and number of prompts or trials. A result for an older version of the agent file is marked **stale** and the level it supported is not claimed. There is no score. The page never runs a check or an evaluation: where something is missing it shows the command to copy (`agentcellar check <name>`, `agentcellar eval routing`, `agentcellar eval run`) and says that the last two use plan quota. The agent list has a Level column and the Map page a level badge per agent. `/quality/about` explains the six levels, the claim statuses and the sources, which were read from search excerpts and must be checked against the originals. When no test was ever run, the page says so and shows how to run one. See [ADR 0023](docs/decisions/0023-web-quality.md) (Proposed).
 
 ## Use it from Claude Code or Codex
 
@@ -240,8 +255,9 @@ Not verified yet: Windows and macOS, Codex versions other than 0.171.0, and the 
 
 AgentCellar is a **proof of concept** for trying how agents are found, kept and reused. Expect rough edges and changes.
 
-- **Done:** list, find, cellar with versions, translation and replication, MCP server, read-only web page, a map of every agent (global versus project), `promote`, structural checks, routing (L2) and task (L3) measurements you run yourself, and the Agents, Map and Quality pages.
-- **Next:** try the measurements on more real agents, tune the heuristics (they are marked `heuristic`), and a first published release.
+- **Done (the basics, v0.1):** list, show, find, a cellar with versions, translation between Claude Code and Codex, `promote`, a map of every agent (global versus project), an MCP server, the guided first run and the read-only web page (Agents and Map).
+- **Early (phase 2):** structural checks, routing (L2) and task (L3) measurements that you run yourself, and the Evaluation page. They work, and they are not the front door.
+- **Next:** use the basics on more real agents, then evaluation in levels, and a first published release.
 - **Later:** editing and creating agents in the web page, actions that run from the page, skills, other tools, Windows and macOS checks.
 
 ## Documentation

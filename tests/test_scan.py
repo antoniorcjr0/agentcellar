@@ -63,6 +63,8 @@ def check_case(env, case):
     root = CASES[case](env)
     code, out, err = env.run("scan", str(root))
     assert (code, without_hint(err)) == (0, "")
+    if os.environ.get("UPDATE_GOLDEN") == "1":
+        (GOLDEN / f"scan_{case}.txt").write_text(normalized(env, out), encoding="utf-8")
     assert (GOLDEN / f"scan_{case}.txt").read_text(encoding="utf-8") == normalized(env, out)
     code, out, err = env.run("scan", str(root), "--json")
     assert (code, without_hint(err)) == (0, "")
@@ -94,6 +96,7 @@ def test_scan_text_ends_with_the_not_read_line(env):
     assert out.endswith(NOT_READ_LINE)
     sections = [line for line in out.splitlines() if not line.startswith(" ")]
     assert sections == [
+        "Summary",
         "Roots",
         "Global",
         "Projects",
@@ -118,7 +121,7 @@ def test_scan_json_matches_text_counts(env):
     for key in ("worktree_divergent", "worktree_only"):
         assert len(data["relations"][key]) == 1
     assert len(data["relations"]["identical"]) == 0 and len(data["relations"]["divergent"]) == 0
-    assert "worktree copy differs: claude y" in text and "worktree only: claude z" in text
+    assert "claude y: 1 worktree copy differs" in text and "claude z: worktree only" in text
     assert data["warnings"] == [] and data["not_read"] == [
         "managed settings",
         "--agents",
@@ -185,7 +188,7 @@ def test_scan_without_roots_uses_the_current_directory(env, monkeypatch):
     work = typical(env)
     monkeypatch.chdir(work)
     _, out, _ = env.run("scan")
-    assert out.startswith(f"Roots\n  {work}\n")
+    assert out.startswith("Summary\n") and f"Roots\n  {work}\n" in out
 
 
 def test_scan_default_roots_are_the_existing_ones(env, monkeypatch):
@@ -193,7 +196,7 @@ def test_scan_default_roots_are_the_existing_ones(env, monkeypatch):
     make_folder(env.home / "src", {})
     monkeypatch.chdir(env.root)
     _, out, _ = env.run("scan")
-    assert out.startswith(f"Roots\n  {env.home}/Projects\n  {env.home}/src\nGlobal")
+    assert f"Roots\n  {env.home}/Projects\n  {env.home}/src\nGlobal" in out
 
 
 def test_scan_runs_no_program(env, monkeypatch):
@@ -241,3 +244,12 @@ def test_scan_ignores_the_default_folder_a_variable_moved_away_from(env, monkeyp
     _, out, _ = env.run("scan", str(empty(env)))
     assert f"Codex {moved}/agents (CODEX_HOME): 0 agents\n" in out
     assert ".codex/agents" not in out
+
+
+def test_scan_prints_the_paths_only_with_verbose(env):
+    root = worktrees(env)
+    _, plain, _ = env.run("scan", str(root))
+    _, verbose, _ = env.run("scan", str(root), "--verbose")
+    wanted = str(root / "team-wt" / ".claude" / "agents" / "y.md")
+    assert wanted not in plain and wanted in verbose
+    assert plain.startswith("Summary\n")

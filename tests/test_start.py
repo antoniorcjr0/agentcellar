@@ -36,8 +36,8 @@ def tools(world: World) -> None:
 def test_start_all_steps_continue_and_register_after_y(world):
     folder = project(world)
     tools(world)
-    # where, scan + roots, init + selection + register + two MCP prompts, check, ui + no
-    script = [CONTINUE, CONTINUE, CONTINUE, CONTINUE, CONTINUE, "y\n", "n\n", "n\n", CONTINUE]
+    # where, scan + roots, init + selection (the confirmation) + two MCP prompts, check, ui + no
+    script = [CONTINUE, CONTINUE, CONTINUE, CONTINUE, "all\n", "n\n", "n\n", CONTINUE]
     code, out, _ = start(world, stdin="".join(script) + CONTINUE + "n\n")
     assert code == 0
     assert [s["path"] for s in registered(world)] == [str(folder)]

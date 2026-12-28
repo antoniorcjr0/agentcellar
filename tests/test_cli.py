@@ -47,8 +47,11 @@ def test_find_table_verdict_first(env):
     assert lines[0] == "1 candidate"
     assert lines[1].split()[:3] == ["RANK", "NAME", "PLATFORMS"]
     assert lines[2].split()[:3] == ["1", "test-writer", "claude,"]
-    assert "writer.md" in lines[2] and "writer.toml" in lines[2]
+    assert "2 copies (" in lines[2] and "writer.md" not in lines[2]
     assert err.count("warning:") == 1
+    assert all(len(line) <= 100 for line in lines)
+    full = env.run("find", "unit tests", "--verbose")[1].splitlines()[2]
+    assert "writer.md" in full and "writer.toml" in full
 
 
 def test_find_two_candidates_verdict(env):

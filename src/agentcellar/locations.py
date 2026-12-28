@@ -257,6 +257,16 @@ def _variable_text(value: str | None) -> str:
     return printable(value) if value else "empty, treated as not set"
 
 
+def _abbreviated(path: str, locations: Locations) -> str:
+    """A path under a folder chosen by a variable, which `Environment` printed in full, reads
+    `$VARIABLE/rest` (ADR 0028)."""
+    for name, value in locations.env:
+        if value and PurePath(path).is_relative_to(value):
+            rest = PurePath(path).relative_to(value)
+            return f"${name}" + (f"/{rest}" if str(rest) != "." else "")
+    return path
+
+
 def where_text(locations: Locations) -> str:
     lines = ["Environment"]
     lines += [f"  {name}: {_variable_text(value)}" for name, value in locations.env]
@@ -264,7 +274,8 @@ def where_text(locations: Locations) -> str:
         lines.append(name)
         for place in (p for p in locations.places if p.tool == tool):
             lines.append(
-                f"  {printable(place.path)} {label(place.reason, place.inferred)}: {_state(place)}"
+                f"  {printable(_abbreviated(place.path, locations))} "
+                f"{label(place.reason, place.inferred)}: {_state(place)}"
             )
             lines += [f"    warning: {printable(w)}" for w in place.warnings]
         if tool == "codex":

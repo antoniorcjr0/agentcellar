@@ -173,7 +173,7 @@ def test_quality_page_sections(qw):
     names = level_names(body)
     assert names == ["warned", "good", "stale", "measured"]  # lowest level first
     assert ["measured", "claude", "project", f"[L3] measured {DATE}", "0", DATE] in rows
-    assert 'aria-current="page">Quality</a>' in body
+    assert 'aria-current="page">Evaluation (early)</a>' in body
     assert "No stored result is stale." not in body
     assert ["stale", "claude", "L2", "claude", DATE] in rows
     assert "No agents compete (rule Q06)." in body
@@ -294,7 +294,7 @@ def test_map_shows_level_badge(qw):
         f'<span class="mark ok lvl lvl-l3">[L3]</span><span class="muted"> measured {DATE}' in body
     )
     assert '<span class="mark warn lvl lvl-l0">[L0]</span>' in body
-    assert '<a href="/quality">Quality</a>' in body
+    assert '<a href="/quality" class="secondary">Evaluation (early)</a>' in body
 
 
 def test_map_shows_level_badge_on_global_agents(env):

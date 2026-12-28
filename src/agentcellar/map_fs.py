@@ -138,7 +138,8 @@ def _finish(result: WalkResult, too_deep: int, max_depth: int) -> WalkResult:
     if too_deep:
         result.warnings.append(
             f"stopped at depth {max_depth} in {too_deep} folder{'' if too_deep == 1 else 's'}; "
-            "folders below were not visited (use --max-depth)"
+            "agent folders below were not visited and may be missing. To look deeper, run: "
+            f"agentcellar scan --max-depth {max_depth + 2}"
         )
     result.folders.sort(key=lambda f: f.path)
     return result
