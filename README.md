@@ -31,7 +31,7 @@ Seven commands cover the basics (`agentcellar --help` shows only these; `agentce
 
 | | What it does | Command |
 |---|---|---|
-| **Start** | A guided first run: look, scan, register your folders, check, open the page. Step 1 | `agentcellar start` |
+| **Start** | First run: finds your project folders, registers what you accept, shows how to use it. Also what `agentcellar` alone does on a new cellar | `agentcellar start` |
 | **List** | Your agents of both tools and what they do, from the folders you registered | `agentcellar list` |
 | **See what one does** | One agent in detail: what it does, scope, tools, model, every file, and whether the other tool has it | `agentcellar show NAME` |
 | **Find** | Which agent fits a task. Matching is on English words | `agentcellar find "review a pull request"` |
@@ -57,27 +57,30 @@ flowchart LR
 
 ## Quick start
 
-AgentCellar is not on PyPI yet. Install it straight from GitHub with [`uv`](https://docs.astral.sh/uv/) and Python 3.11 or newer, with no clone:
-
 ```bash
 uv tool install git+https://github.com/antoniorcjr0/agentcellar
+agentcellar
 ```
 
-To try it once without installing anything, run any command through `uvx`:
+AgentCellar is not on PyPI yet, so the install line takes it from GitHub; it needs [`uv`](https://docs.astral.sh/uv/) and Python 3.11 or newer. To try it once without installing, put `uvx --from git+https://github.com/antoniorcjr0/agentcellar` before `agentcellar`. To work on the code, clone the repository and run `uv sync` (see [Contributing](#contributing)).
 
-```bash
-uvx --from git+https://github.com/antoniorcjr0/agentcellar agentcellar --version
+### What you will see
+
+The first `agentcellar` says what the tool does and asks `Set up now? [Y/n]`. Enter runs `agentcellar start`: it finds the folders that may hold your projects, asks once, registers the agent folders you accept (one `[Y/n]`, Enter says yes; `agentcellar sources remove PATH` undoes it), asks once whether Claude Code and Codex may ask AgentCellar for your agents (default No, and it prints the exact commands first), and ends with a how-to card built from your own agents:
+
+```text
+How to use: you have 4 agents in 3 folders
+  See one:        agentcellar show deployer
+  Find by task:   agentcellar find 'Deploy shop staging check'
+  Copy it over:   agentcellar replicate deployer
+  Make global:    agentcellar promote deployer
+  See them all:   agentcellar ui
+  All commands:  agentcellar --help-all
 ```
 
-To work on the code instead, clone the repository and run `uv sync` (see [Contributing](#contributing)).
+Every later `agentcellar` prints the short home: the counts and three commands with your own agent names. Nothing needs refreshing: a new or changed agent file in a registered folder shows up on the next command. `agentcellar ui` prints the address of the read-only page and asks `Open in your browser? [Y/n]`.
 
-Step 1 is the guided first run. It walks through `where`, `scan`, `init`, a `check` summary and an offer to open the web page, explains each step in plain English and asks before each one. Nothing is written without your `y`, and it never touches the configuration of Claude Code or Codex. `agentcellar` with no arguments also tells you about it.
-
-```bash
-agentcellar start
-```
-
-If you prefer to run the setup step alone, run `agentcellar init`. It finds every agent folder under your project roots, prints a summary and one numbered list of the folders it proposes, and registers the ones you choose. Your typed answer is the confirmation, and Enter alone registers nothing. `--dry-run` prints the same and changes nothing:
+If you prefer the older, more detailed setup, run `agentcellar init`. It finds every agent folder under your project roots, prints a summary and one numbered list of the folders it proposes, and registers the ones you choose. Your typed answer is the confirmation, and Enter alone registers nothing. `--dry-run` prints the same and changes nothing:
 
 ```bash
 agentcellar init

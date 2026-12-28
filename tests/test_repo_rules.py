@@ -118,6 +118,7 @@ CORE: list[str] = [
     "locations.py",
     "agent_map.py",
     "show.py",
+    "onboarding.py",
     "quality_rules.py",
     "quality.py",
     "routing.py",

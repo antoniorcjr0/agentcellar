@@ -249,7 +249,7 @@ def make_server(port: int) -> ThreadingHTTPServer:
     return server
 
 
-def run(port: int, open_browser: bool) -> int:
+def run(port: int, open_browser: bool, ask_open: Callable[[], bool] | None = None) -> int:
     try:
         server = make_server(port)
     except OSError as exc:
@@ -261,7 +261,7 @@ def run(port: int, open_browser: bool) -> int:
         return 1
     url = f"http://{HOST}:{server.server_address[1]}/"
     print(f"AgentCellar is showing your agents at {url} (read-only, Ctrl+C to stop)", flush=True)
-    if open_browser:
+    if open_browser and (ask_open is None or ask_open()):
         try:
             webbrowser.open(url)
         except Exception:  # no browser is not a reason to stop

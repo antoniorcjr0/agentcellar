@@ -62,6 +62,7 @@ from agentcellar.eval_live import (
 from agentcellar.find import DEFAULT_LIMIT, MAX_LIMIT, MIN_LIMIT, FindResult, QueryError, find
 from agentcellar.init_env import codex_project_trust, discover, execute, registered_paths
 from agentcellar.init_plan import (
+    INSTALL_LINE,
     NO_TERMINAL,
     SELECTION_HELP,
     Outcome,
@@ -85,14 +86,28 @@ from agentcellar.locations import (
     claude_order,
     codex_order,
     trust_notice,
+    trust_warning,
     where_data,
     where_text,
 )
 from agentcellar.locations_fs import read_locations
-from agentcellar.map_fs import DEFAULT_DEPTH, current_project_root, default_roots, map_roots
+from agentcellar.map_fs import (
+    DEFAULT_DEPTH,
+    current_project_root,
+    default_roots,
+    detect_roots,
+    map_roots,
+)
 from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
-from agentcellar.quality import agent_folders, build_report, check_data, check_text, summary
-from agentcellar.quality_rules import RULES
+from agentcellar.onboarding import (
+    Overview,
+    empty_home_text,
+    home_text,
+    howto_card,
+    nothing_found_text,
+    overview,
+)
+from agentcellar.quality import agent_folders, build_report, check_data, check_text
 from agentcellar.replica_files import (
     apply_plan,
     make_plan,
@@ -170,7 +185,7 @@ FIND_WIDTH = 100
 MIN_DESCRIPTION = 20
 SOURCE_LABELS = 2
 MAIN_COMMANDS = {
-    "start": "first run, guided",
+    "start": "first run: find and register your agents",
     "list": "your agents and what they do",
     "show": "one agent in detail",
     "find": "which agent fits a task",
@@ -390,7 +405,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     start = new_command(
-        "start", help="first time? a guided tour: look, scan, set up, check; asks before each step"
+        "start", help="first time? find your agents, register them, see how to use them"
+    )
+    start.add_argument(
+        "--max-depth", type=depth_argument, default=DEFAULT_DEPTH, metavar="N", help="scan depth"
     )
     start.add_argument(
         "--yes", action="store_true", help="safe defaults; never registers the MCP server"
@@ -1378,76 +1396,87 @@ def run_init(args: argparse.Namespace) -> int:
     return 1 if any(o.status == "failed" for o in outcomes) else 0
 
 
-START_INTRO = """AgentCellar start: a guided first run. Five short steps; each one asks first.
-Words used here: the cellar is the folder where AgentCellar keeps its own records
-(~/.agentcellar unless you set AGENTCELLAR_HOME); a scope is where an agent lives, global
-(your user folders) or in one project. Your agents' files are only read, never edited."""
-START_STEPS = (
-    ("where", "Where Claude Code and Codex look for agents (reads only)."),
-    ("scan", "Scan your project folders for agent files (reads only)."),
-    ("init", "Choose which folders to register; init shows the plan and asks before it writes."),
-    ("check", "Check the structure of the registered agents (reads only, no model)."),
-    ("ui", "Show your agents on a read-only web page."),
+START_INTRO = """AgentCellar start: finds agents, registers what you accept, shows how to use them.
+Your agents' files are only read, never edited. Registering writes only AgentCellar's own
+sources file, and `agentcellar sources remove PATH` undoes it."""
+START_PLAN = (
+    "  1. Look for project folders and agent files (reads only).",
+    "  2. Register the folders you accept.",
+    "  3. Ask once whether Claude Code and Codex may ask AgentCellar for your agents.",
+    "  4. Print a short how-to card.",
 )
+OPEN_QUESTION = "Open in your browser? [Y/n] "
+MCP_QUESTION = "Let Claude Code and Codex ask AgentCellar for your agents? [y/N] "
+YES = ("", "y", "yes")
 
 
-def start_answer(number: int, title: str, text: str) -> str | None:
-    """`go`, `skip` or `stop` for one step; None at the end of input."""
-    print(f"\nStep {number} of {len(START_STEPS)}: {title}\n{text}")
-    while True:
-        answer = ask("Continue? [Y/n/skip] (n stops the tour): ")
+def confirm(question: str, default: bool) -> bool | None:
+    """True or False for a yes/no question; None at the end of input. Only a clear yes is a yes
+    when the default is No, and only Enter or a clear yes when it is Yes."""
+    answer = ask(question)
+    if answer is None:
+        return None
+    if not answer:
+        return default
+    return answer.lower() in ("y", "yes")
+
+
+def start_roots(args: argparse.Namespace, asking: bool) -> list[str] | None:
+    """The folders to scan: `--roots`, or the detected ones after one question. None when the
+    input ended without an answer."""
+    if args.roots:
+        return list(args.roots)
+    detected = [str(p) for p in detect_roots(Path.home(), Path.cwd())]
+    if detected:
+        print("Folders that may hold your projects (read only):")
+        print("".join(f"  {shown(r)}\n" for r in detected), end="")
+    else:
+        print("No project folders were found automatically.")
+    while asking:
+        if detected:
+            question = "Scan these? [Y/n, or type folders to scan; add PATH adds one]: "
+        else:
+            question = "Type the folders to scan (quote a path with spaces): "
+        answer = ask(question)
         if answer is None:
             return None
-        if answer.lower() in ("", "y", "yes"):
-            return "go"
-        if answer.lower() in ("s", "skip"):
-            return "skip"
+        if detected and answer.lower() in YES:
+            return detected
         if answer.lower() in ("n", "no"):
-            return "stop"
+            detected = []
+            print("Which folders instead?")
+            continue
+        adding = answer.startswith("add ")
+        if (typed := read_roots(answer[4:] if adding else answer)) is not None and typed:
+            return [*detected, *typed] if adding else typed
+    return detected
 
 
-def check_summary_text() -> str:
-    """The counts of `check` for the registered agents; reads, writes nothing, no model."""
-    home = agentcellar_home()
-    loaded = load_agents(home) if home.is_dir() else Loaded(True, [], [], ())
-    registered = [s.path for s in load_sources(home)] if home.is_dir() else []
-    report = build_report(
-        loaded.agents, loaded.skipped, None, registered, loaded.nothing_registered, None, [], {}, {}
-    )
-    if not report.agents:
-        return "No agents are registered yet, so there is nothing to check."
-    counts = summary(report)
-    levels = counts["by_level"]
-    lines = [
-        f"{len(report.agents)} agent(s): {levels.get('L1', 0)} at L1 (structure looks fine), "
-        f"{levels.get('L0', 0)} at L0 (loads, but has a warning), "
-        f"{levels.get('L0 not reached', 0)} below L0 (the tool cannot load it)."
-    ]
-    if counts["by_rule"]:
-        rule_id, count = max(counts["by_rule"].items(), key=lambda item: item[1])
-        title = next(r.title for r in RULES if r.id == rule_id)
-        lines.append(f"Most common finding: {rule_id}, {title} ({count}).")
-    else:
-        lines.append("No findings.")
-    lines.append("Details: agentcellar check")
-    return "\n".join(lines)
+def start_register(picked: Sequence[Proposed], asking: bool) -> bool | None:
+    count = len(picked)
+    agents = sum(i.agents for i in picked)
+    question = f"Register {count} folder{'' if count == 1 else 's'} ({agents} agents)? [Y/n] "
+    return confirm(question, True) if asking else True
 
 
-def start_plan_text() -> str:
-    return "\n".join(f"  {i}. {text}" for i, (_, text) in enumerate(START_STEPS, 1))
+def print_mcp_offer(steps: Sequence[Any]) -> None:
+    print("To let Claude Code and Codex ask AgentCellar for your agents, this would run:")
+    for step in steps:
+        print(f"  {shlex.join(step.command)}")
+        print(f"    undo: {step.undo}")
 
 
 def run_start(args: argparse.Namespace) -> int:
-    """A guided walk over five commands. It writes only through `init` (ADR 0027)."""
+    """Find the folders, register them after one yes, show how to use them (ADR 0029)."""
     for root in args.roots or []:
         if not Path(root).expanduser().is_dir():
             print(f"error: {root} is not a folder", file=sys.stderr)
             return 2
     interactive = sys.stdin.isatty()
-    asking = interactive and not args.yes
+    asking = interactive and not args.yes and not args.dry_run
     print(START_INTRO)
     if not interactive and not args.yes and not args.dry_run:
-        print("\nIt would do this:\n" + start_plan_text())
+        print("\nIt would do this:\n" + "\n".join(START_PLAN))
         note("no terminal to ask in, so nothing was run. Use a terminal, or add --dry-run or --yes")
         return 0
     if args.dry_run:
@@ -1456,54 +1485,117 @@ def run_start(args: argparse.Namespace) -> int:
         print("\n--yes: no questions, safe defaults.")
         if not args.skip_mcp:
             print("--yes does not register the MCP server with Claude Code or Codex.")
-            print("Run agentcellar init to do that, after you read the plan.")
+            print("Run agentcellar start to be asked, or agentcellar init.")
+    print()
     home = agentcellar_home()
-    roots: list[str] | None = list(args.roots) if args.roots else None
-    code = 0
-    for number, (name, text) in enumerate(START_STEPS, 1):
-        if asking:
-            choice = start_answer(number, name, text)
-            if choice is None or choice == "stop":
-                print("\nStopped. Nothing else was run.")
-                return code
-            if choice == "skip":
-                continue
-        else:
-            print(f"\nStep {number} of {len(START_STEPS)}: {name}\n{text}")
-        if name == "where":
-            print(where_text(read_model()), end="")
-        elif name == "scan":
-            chosen = choose_roots(args, asking)
-            if chosen is None:
-                print("\nStopped: no answer. Nothing else was run.")
-                return code
-            roots = chosen
-            mapped = map_roots(
-                [Path(r).expanduser() for r in roots], DEFAULT_DEPTH, os.environ, str(Path.home())
-            )
-            print(scan_text(mapped, MAX_TABLE_PROJECTS), end="")
-            print("Next, init will show the folders it could register.")
-        elif name == "init":
-            setup = argparse.Namespace(
-                yes=args.yes,
-                dry_run=args.dry_run,
-                skip_mcp=args.skip_mcp or args.yes,
-                skip_scan=False,
-                skip_sources=False,
-                roots=roots,
-            )
-            code = run_init_map(setup, home)
-        elif name == "check":
-            print(check_summary_text())
-        else:
+    roots = start_roots(args, asking)
+    if roots is None:
+        print("nothing changed: no answer")
+        return 0
+    if not roots:
+        print(nothing_found_text(roots))
+        return 0
+    started = clock()
+    mapped = map_roots(
+        [Path(r).expanduser() for r in roots], args.max_depth, os.environ, str(Path.home())
+    )
+    globals_ = sum(o.scope == "global" for o in mapped.occurrences)
+    print(
+        f"Scanned {len(mapped.roots)} folder(s) in {clock() - started:.1f}s: "
+        f"{len(mapped.projects)} project(s), {globals_} global agent(s)"
+    )
+    for warning in mapped.warnings:
+        if warning.startswith("stopped at depth"):
             print(
-                "To see them on a web page, run: agentcellar ui\n"
-                f"It listens on http://127.0.0.1:{UI_PORT}/ and is read only."
+                f"warning: some folders were searched only to depth {args.max_depth}; agent "
+                f"folders below may be missing. Include them with: "
+                f"agentcellar start --max-depth {args.max_depth + 2}"
             )
-            if asking and not args.dry_run and ask("Start it now? Ctrl+C stops it. [y/N] ") == "y":
-                return run_ui(argparse.Namespace(port=UI_PORT, no_open=False)) or code
-    print("\nDone. Run agentcellar list to see your agents.")
+        else:
+            print(f"warning: {shown(warning)}")
+    proposal = propose(mapped, registered_paths(home))
+    print()
+    print(render_proposal(proposal, worktree_copy_count(mapped)), end="")
+    picked = proposal.items
+    found = discover(
+        home,
+        Path.home(),
+        Path.cwd(),
+        running_executable(),
+        True,
+        args.skip_mcp or args.yes,
+        not args.dry_run,
+    )
+    found = replace(
+        found,
+        folders=folders_of(picked),
+        sources_skipped=False,
+        mapped=True,
+        codex_trust=codex_project_trust(picked, Path.home()),
+    )
+    if notice := trust_warning(found.codex_trust):
+        print(f"warning: {printable(notice)}")
+    steps = build_plan(found)
+    code = 0
+    outcomes: list[Outcome] = []
+    if args.dry_run:
+        print("\ndry run: nothing changed")
+        return 0
+    if picked:
+        go = start_register(picked, asking)
+        if go is None:
+            print("nothing changed: no answer")
+            return 0
+        if not go:
+            print(f"nothing registered. Run {START_COMMAND} again when you are ready.")
+            return 0
+        by_path = {i.path: i for i in picked}
+        outcomes = [execute(s, home) for s in steps if s.kind == "source"]
+        print("".join(render_outcome(o) + "\n" for o in outcomes if o.status != "done"), end="")
+        done = [by_path[o.step.target] for o in outcomes if o.status == "done"]
+        if done:
+            print(render_totals(done))
+        code = 1 if any(o.status == "failed" for o in outcomes) else 0
+    elif not found.can_register and any(t.executable for t in found.tools):
+        print(f"MCP: not offered. Install agentcellar first: {INSTALL_LINE}")
+    mcp = [s for s in steps if s.kind == "mcp"]
+    if mcp and asking:
+        print()
+        print_mcp_offer(mcp)
+        if confirm(MCP_QUESTION, False):
+            results = [execute(s, home) for s in mcp]
+            print("".join(render_outcome(o) + "\n" for o in results), end="")
+            code = 1 if any(o.status == "failed" for o in results) else code
+    print()
+    now = load_overview()
+    print(howto_card(now) if now.agents else nothing_found_text(roots), end="")
     return code
+
+
+def load_overview() -> Overview:
+    """The counts and examples of the registered agents. Reads only; never creates the home."""
+    home = agentcellar_home()
+    if not home.is_dir():
+        return overview([], [], 0)
+    loaded = load_agents(home)
+    users = [p.path for p in read_model().places if p.reason == "user"]
+    return overview(loaded.agents, users, len(load_sources(home)))
+
+
+def run_home() -> int:
+    """`agentcellar` alone: set up on a new cellar, a short summary on a used one (ADR 0029)."""
+    now = load_overview()
+    if now.agents:
+        print(home_text(now), end="")
+        return 0
+    print(empty_home_text(), end="")
+    if not sys.stdin.isatty():
+        print(f"To set up, run: {START_COMMAND}")
+        return 0
+    if confirm("Set up now? [Y/n] ", True):
+        return run_start(build_parser().parse_args(["start"]))
+    print(f"Run {START_COMMAND} when you are ready.")
+    return 0
 
 
 def run_serve() -> int:
@@ -1516,7 +1608,9 @@ def run_serve() -> int:
 def run_ui(args: argparse.Namespace) -> int:
     from agentcellar.ui import run  # imported here so the other commands do not load the server
 
-    return run(args.port, not args.no_open)
+    interactive = not args.no_open and sys.stdin.isatty()
+    ask_open = (lambda: bool(confirm(OPEN_QUESTION, True))) if interactive else None
+    return run(args.port, interactive, ask_open)
 
 
 def dispatch(args: argparse.Namespace) -> int:
@@ -1590,10 +1684,6 @@ def help_all(parser: argparse.ArgumentParser) -> str:
     return "\n".join(out) + "\n"
 
 
-def first_help(parser: argparse.ArgumentParser) -> str:
-    return parser.format_help() + f"\nFirst time? Run: {START_COMMAND}\n"
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1603,11 +1693,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "help":
         parser.print_help()
         return 0
-    if args.command is None:
-        print(first_help(parser), end="")
-        return 0
     try:
-        code = dispatch(args)
+        code = run_home() if args.command is None else dispatch(args)
     except (SourceError, CellarError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         code = 1

@@ -37,6 +37,8 @@ DEFAULT_CAP = 200_000  # heuristic (ADR 0017 D7)
 DEFAULT_ROOT_NAMES = ("Projects", "orca/workspaces", "code", "src", "dev", "work", "repos")
 PLATFORM_FOLDERS: dict[str, Platform] = {name: tool for tool, name in TOOL_FOLDERS.items()}
 GIT_FILE_LIMIT = 4096
+REPO_DEPTH = 2  # heuristic: `~/clients/acme/app/.git` is found, deeper trees are left to --roots
+REPO_BUDGET = 5000  # heuristic: folders looked at when guessing roots, so a huge home stays quick
 
 
 @dataclass
@@ -49,6 +51,62 @@ class WalkResult:
 def default_roots(user_home: Path, cwd: Path) -> list[Path]:
     found = [user_home / name for name in DEFAULT_ROOT_NAMES if (user_home / name).is_dir()]
     return found or [cwd]
+
+
+def _holds_repo(folder: Path, depth: int, budget: list[int]) -> bool:
+    """A git repository at `folder` or at most `depth` levels below it. Reads folder names only."""
+    if os.path.lexists(folder / ".git"):
+        return True
+    if depth == 0:
+        return False
+    try:
+        with os.scandir(folder) as entries:
+            children = sorted(
+                e.path
+                for e in entries
+                if not e.name.startswith(".")
+                and e.name not in SKIP_NAMES
+                and e.is_dir(follow_symlinks=False)
+            )
+    except OSError:
+        return False
+    for child in children:
+        budget[0] -= 1
+        if budget[0] < 0:
+            return False
+        if _holds_repo(Path(child), depth - 1, budget):
+            return True
+    return False
+
+
+def detect_roots(user_home: Path, cwd: Path) -> list[Path]:
+    """Folders likely to hold projects (ADR 0029): the usual names, the folders of the home that
+    hold a git repository within `REPO_DEPTH` levels, and the repository of `cwd`. A folder inside
+    another one in the list is dropped. Reads only."""
+    found = [user_home / name for name in DEFAULT_ROOT_NAMES if (user_home / name).is_dir()]
+    try:
+        with os.scandir(user_home) as entries:
+            names = sorted(
+                e.path
+                for e in entries
+                if not e.name.startswith(".")
+                and e.name not in SKIP_NAMES
+                and e.is_dir(follow_symlinks=False)
+            )
+    except OSError:
+        names = []
+    budget = [REPO_BUDGET]
+    for name in names:
+        if Path(name) not in found and _holds_repo(Path(name), REPO_DEPTH, budget):
+            found.append(Path(name))
+    if project := current_project_root(user_home, cwd, found):
+        found.append(project)
+    resolved = sorted({p.resolve() for p in found}, key=lambda p: (len(p.parts), str(p)))
+    kept: list[Path] = []
+    for candidate in resolved:
+        if not any(k in candidate.parents for k in kept):
+            kept.append(candidate)
+    return sorted(kept)
 
 
 def current_project_root(user_home: Path, cwd: Path, roots: Sequence[Path]) -> Path | None:

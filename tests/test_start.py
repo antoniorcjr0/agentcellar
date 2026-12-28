@@ -13,12 +13,17 @@ from test_init import Input, World, registered, world  # noqa: F401
 from test_scan import agents
 
 CONTINUE = "\n"
-SKIP = "skip\n"
 
 
 def start(world: World, *args: str, stdin: str = "", tty: bool = True) -> tuple[int, str, str]:
     world.monkeypatch.setattr(sys, "stdin", Input(stdin, tty))
     return world.env.run("start", *args)
+
+
+def repo(path):
+    """A project in git with two agents of one tool."""
+    make_folder(path / ".git", {})
+    return agents(path, {"a.md": claude_text("a"), "b.md": claude_text("b")})
 
 
 def project(world: World):
@@ -30,54 +35,78 @@ def tools(world: World) -> None:
     world.tool("codex")
 
 
-# -- A1: scripted answers ------------------------------------------------------------------
+# -- A2: no flags, two roots, one question, one confirmation ---------------------------------
 
 
-def test_start_all_steps_continue_and_register_after_y(world):
-    folder = project(world)
-    tools(world)
-    # where, scan + roots, init + selection (the confirmation) + two MCP prompts, check, ui + no
-    script = [CONTINUE, CONTINUE, CONTINUE, CONTINUE, "all\n", "n\n", "n\n", CONTINUE]
-    code, out, _ = start(world, stdin="".join(script) + CONTINUE + "n\n")
+def test_start_finds_projects_and_work_asks_once_and_registers(world):
+    first = repo(world.env.home / "Projects" / "app")
+    second = repo(world.env.home / "work" / "api")
+    code, out, _ = start(world, stdin=CONTINUE + CONTINUE)
     assert code == 0
+    assert {s["path"] for s in registered(world)} == {str(first), str(second)}
+    assert out.count("Scan these?") == 1 and out.count("Register 2 folders") == 1
+    assert "How to use" in out and "agentcellar ui" in out
+
+
+def test_start_finds_a_repository_two_levels_down_in_a_home_folder(world):
+    folder = repo(world.env.home / "clients" / "acme" / "app")
+    code, out, _ = start(world, stdin=CONTINUE + CONTINUE)
+    assert code == 0 and str(world.env.home / "clients") in out
     assert [s["path"] for s in registered(world)] == [str(folder)]
-    assert world.adds() == []
-    for word in ("Step 1 of 5", "Step 5 of 5", "agentcellar ui", "127.0.0.1:8765", "1 agent(s)"):
-        assert word in out
 
 
-def test_start_skip_init_writes_nothing(world):
-    project(world)
-    script = [CONTINUE, CONTINUE, CONTINUE, SKIP, CONTINUE, SKIP]
-    code, out, _ = start(world, stdin="".join(script))
-    assert code == 0 and not world.env.config.exists()
-    assert "No agents are registered yet" in out
+def test_start_registers_nothing_without_a_yes(world):
+    repo(world.env.home / "Projects" / "app")
+    code, out, _ = start(world, stdin=CONTINUE + "n\n")
+    assert code == 0 and registered(world) == [] and "How to use" not in out
 
 
-def test_start_n_stops_the_tour(world):
-    project(world)
-    code, out, _ = start(world, stdin="n\n")
-    assert code == 0 and "Stopped" in out and "Step 2" not in out
-    assert not world.env.cellar.exists()
-
-
-def test_start_declining_the_write_prompt_registers_nothing(world):
-    project(world)
-    script = [CONTINUE, CONTINUE, CONTINUE, CONTINUE, CONTINUE, "n\n", CONTINUE, "n\n"]
-    code, _, _ = start(world, stdin="".join(script))
-    assert code == 0 and registered(world) == []
-
-
-def test_start_asks_again_on_an_unknown_answer(world):
-    project(world)
-    code, out, _ = start(world, stdin="maybe\nn\n")
-    assert code == 0 and out.count("Continue? [Y/n/skip]") == 2
-
-
-def test_start_ends_input_without_hanging(world):
-    project(world)
+def test_start_end_of_input_changes_nothing(world):
+    repo(world.env.home / "Projects" / "app")
     code, out, _ = start(world, stdin="")
-    assert code == 0 and "Stopped" in out and not world.env.cellar.exists()
+    assert code == 0 and "no answer" in out and not world.env.cellar.exists()
+    code, out, _ = start(world, stdin=CONTINUE)
+    assert code == 0 and "no answer" in out and not world.env.cellar.exists()
+
+
+def test_start_n_then_typed_folders_replace_the_list(world):
+    repo(world.env.home / "Projects" / "app")
+    other = repo(world.env.root / "elsewhere" / "tool")
+    code, _, _ = start(world, stdin=f"n\n{other.parent.parent}\n\n")
+    assert code == 0 and [s["path"] for s in registered(world)] == [str(other)]
+
+
+def test_start_add_keeps_the_detected_folders(world):
+    first = repo(world.env.home / "Projects" / "app")
+    other = repo(world.env.root / "elsewhere" / "tool")
+    code, _, _ = start(world, stdin=f"add {other.parent.parent}\n\n")
+    assert code == 0
+    assert {s["path"] for s in registered(world)} == {str(first), str(other)}
+
+
+def test_start_asks_again_for_a_folder_that_does_not_exist(world):
+    repo(world.env.home / "Projects" / "app")
+    code, out, _ = start(world, stdin="nowhere\n\n\n")
+    assert code == 0 and "not a folder" in out and len(registered(world)) == 1
+
+
+def test_start_with_nothing_found_says_what_to_check(world):
+    code, out, _ = start(world, stdin="")
+    assert code == 0 and "No project folders were found" in out
+
+
+def test_start_without_agents_prints_no_card(world):
+    make_folder(world.env.home / "Projects" / "empty" / ".git", {})
+    code, out, _ = start(world, stdin=CONTINUE)
+    assert code == 0 and "How to use" not in out and "no answer" not in out
+    assert "No agents were found" in out and "Markdown for Claude Code" in out
+
+
+def test_start_says_when_folders_were_cut_off(world):
+    deep = make_folder(world.env.root / "scan" / "a" / "b" / "c", {})
+    agents(deep, {"x.md": claude_text("x")})
+    code, out, _ = start(world, "--roots", str(world.env.root / "scan"), "--max-depth", "1")
+    assert code == 0 and "agentcellar start --max-depth 3" in out
 
 
 def test_start_roots_flag_and_a_bad_root(world):
@@ -85,27 +114,24 @@ def test_start_roots_flag_and_a_bad_root(world):
     assert code == 2 and "is not a folder" in err
 
 
-# -- A2, A3, A4 ---------------------------------------------------------------------------
+def test_start_roots_flag_asks_no_folder_question(world):
+    folder = repo(world.env.root / "elsewhere" / "tool")
+    code, out, _ = start(world, "--roots", str(folder.parent.parent), stdin=CONTINUE)
+    assert code == 0 and "Scan these?" not in out and len(registered(world)) == 1
 
 
-def test_start_dry_run_creates_nothing(world):
-    project(world)
+def test_start_dry_run_creates_nothing_and_asks_nothing(world):
+    repo(world.env.home / "Projects" / "app")
     tools(world)
     before = world.world_snapshot()
-    code, out, _ = start(world, "--dry-run", tty=False)
-    assert code == 0 and "dry run: nothing changed" in out
+    code, out, _ = start(world, "--dry-run", tty=True, stdin="")
+    assert code == 0 and "dry run: nothing changed" in out and "Proposed folders" in out
     assert not world.env.cellar.exists() and world.world_snapshot() == before
     assert world.calls() == []
 
 
-def test_start_dry_run_in_a_terminal_still_creates_nothing(world):
-    project(world)
-    code, _, _ = start(world, "--dry-run", stdin="".join([CONTINUE] * 5 + ["n\n"]))
-    assert code == 0 and not world.env.cellar.exists()
-
-
 def test_start_yes_never_touches_tool_config(world):
-    folder = project(world)
+    folder = repo(world.env.home / "Projects" / "app")
     tools(world)
     claude_json = world.env.home / ".claude.json"
     claude_json.write_text('{"mcpServers": {}}', encoding="utf-8")
@@ -116,6 +142,33 @@ def test_start_yes_never_touches_tool_config(world):
     assert code == 0 and before == after
     assert world.adds() == [] and "does not register the MCP server" in out
     assert [s["path"] for s in registered(world)] == [str(folder)]
+
+
+# -- R4: MCP is one plain question, default No -----------------------------------------------
+
+
+def test_mcp_commands_are_printed_before_the_question_and_enter_means_no(world):
+    repo(world.env.home / "Projects" / "app")
+    tools(world)
+    code, out, _ = start(world, stdin=CONTINUE * 3)
+    assert code == 0 and world.adds() == []
+    assert out.index("claude mcp add") < out.index("Let Claude Code and Codex ask AgentCellar")
+    assert "codex mcp add" in out and "undo:" in out
+
+
+def test_mcp_registers_after_y_with_the_same_commands_as_init(world):
+    repo(world.env.home / "Projects" / "app")
+    tools(world)
+    code, _, _ = start(world, stdin=CONTINUE * 2 + "y\n")
+    assert code == 0
+    assert [a.split(" mcp ")[0] for a in world.adds()] == ["claude", "codex"]
+
+
+def test_skip_mcp_asks_nothing_about_it(world):
+    repo(world.env.home / "Projects" / "app")
+    tools(world)
+    _, out, _ = start(world, "--skip-mcp", stdin=CONTINUE * 2)
+    assert "Let Claude Code and Codex ask" not in out and world.calls() == []
 
 
 def test_start_without_terminal_returns(tmp_path):
@@ -142,10 +195,10 @@ HINT = "First time here? Run: agentcellar start"
 COMMANDS = [["list"], ["find", "review"], ["scan"], ["status"], ["check"], ["where"]]
 
 
-def test_no_arguments_prints_help_and_exits_0(env):
+def test_no_arguments_is_the_home_and_exits_0(env):
     code, out, err = env.run()
     assert code == 0 and err == ""
-    assert "usage:" in out and "First time? Run: agentcellar start" in out
+    assert "agentcellar start" in out and "usage:" not in out
 
 
 @pytest.mark.parametrize("command", COMMANDS)
@@ -156,7 +209,7 @@ def test_hint_is_on_stderr_not_stdout(env, command):
 
 
 def test_hint_after_ui_on_an_empty_cellar(env, monkeypatch):
-    monkeypatch.setattr("agentcellar.ui.run", lambda port, open_browser: 0)
+    monkeypatch.setattr("agentcellar.ui.run", lambda *args: 0)
     _, out, err = env.run("ui")
     assert err.strip() == HINT and HINT not in out
 
