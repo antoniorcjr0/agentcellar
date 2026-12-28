@@ -158,7 +158,10 @@ def test_card_commands_run_for_real(world):
 def test_card_ends_start_once_and_home_repeats_three_commands(world):
     fixture(world)
     _, out, _ = run(world, "start", "--yes", "--roots", str(world.env.root / "proj"))
-    assert out.count("How to use") == 1
+    assert out.count("How to use") == 1 and "Next: agentcellar" not in out
+    assert out.rstrip().endswith("agentcellar --help-all")
+    _, home, _ = run(world, tty=True)
+    assert [c[0] for c in commands_in(home)] == ["show", "find", "ui"]
 
 
 def test_no_card_when_nothing_was_found(world):

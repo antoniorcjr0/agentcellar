@@ -147,7 +147,7 @@ def howto_card(o: Overview) -> str:
     if p := o.promote:
         lines.append(f"  Make global:    agentcellar promote {_name(p)}{_flag(p)}")
     lines.append("  See them all:   agentcellar ui")
-    lines.append("  " + ALL_COMMANDS.replace("All commands: ", "All commands:  "))
+    lines.append("  " + ALL_COMMANDS.replace("All commands: ", "All commands:   "))
     return "\n".join(lines) + "\n"
 
 

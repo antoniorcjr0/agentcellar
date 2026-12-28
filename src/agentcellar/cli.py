@@ -1554,7 +1554,7 @@ def run_start(args: argparse.Namespace) -> int:
         print("".join(render_outcome(o) + "\n" for o in outcomes if o.status != "done"), end="")
         done = [by_path[o.step.target] for o in outcomes if o.status == "done"]
         if done:
-            print(render_totals(done))
+            print(render_totals(done, next_step=False))
         code = 1 if any(o.status == "failed" for o in outcomes) else 0
     elif not found.can_register and any(t.executable for t in found.tools):
         print(f"MCP: not offered. Install agentcellar first: {INSTALL_LINE}")

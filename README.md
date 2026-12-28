@@ -70,15 +70,26 @@ The first `agentcellar` says what the tool does and asks `Set up now? [Y/n]`. En
 
 ```text
 How to use: you have 4 agents in 3 folders
-  See one:        agentcellar show deployer
-  Find by task:   agentcellar find 'Deploy shop staging check'
-  Copy it over:   agentcellar replicate deployer
-  Make global:    agentcellar promote deployer
+  See one:        agentcellar show builder
+  Find by task:   agentcellar find 'Build shop app'
+  Copy it over:   agentcellar replicate builder
+  Make global:    agentcellar promote builder
   See them all:   agentcellar ui
-  All commands:  agentcellar --help-all
+  All commands:   agentcellar --help-all
 ```
 
-Every later `agentcellar` prints the short home: the counts and three commands with your own agent names. Nothing needs refreshing: a new or changed agent file in a registered folder shows up on the next command. `agentcellar ui` prints the address of the read-only page and asks `Open in your browser? [Y/n]`.
+Every later `agentcellar` prints the short home: the counts and three commands with your own agent names:
+
+```text
+AgentCellar: 4 agents in 3 folders: 1 global, 3 only in projects, 0 agents have copies that differ.
+Try:
+  agentcellar show builder
+  agentcellar find 'Build shop app'
+  agentcellar ui
+All commands: agentcellar --help-all
+```
+
+Nothing needs refreshing: a new or changed agent file in a registered folder shows up on the next command. `agentcellar ui` prints the address of the read-only page and asks `Open in your browser? [Y/n]`.
 
 If you prefer the older, more detailed setup, run `agentcellar init`. It finds every agent folder under your project roots, prints a summary and one numbered list of the folders it proposes, and registers the ones you choose. Your typed answer is the confirmation, and Enter alone registers nothing. `--dry-run` prints the same and changes nothing:
 

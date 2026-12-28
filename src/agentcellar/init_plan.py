@@ -318,13 +318,13 @@ def folders_of(items: Collection[Proposed]) -> tuple[Folder, ...]:
     )
 
 
-def render_totals(done: Collection[Proposed]) -> str:
+def render_totals(done: Collection[Proposed], *, next_step: bool = True) -> str:
     projects = len({i.project for i in done if i.project is not None})
     agents = sum(i.agents for i in done)
     folders = f"{len(done)} {'folder' if len(done) == 1 else 'folders'}"
-    return (
+    text = (
         f"Registered {folders}, {_agents(agents)} ({projects} "
         f"{'project' if projects == 1 else 'projects'}). Undo all: run "
-        "agentcellar sources remove PATH once per folder (--verbose prints each command).\n"
-        "Next: agentcellar list, agentcellar ui"
+        "agentcellar sources remove PATH once per folder (--verbose prints each command)."
     )
+    return text + "\nNext: agentcellar list, agentcellar ui" if next_step else text
