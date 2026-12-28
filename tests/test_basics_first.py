@@ -52,7 +52,7 @@ def stdin(monkeypatch, text: str) -> None:
 
 
 def listed(text: str) -> list[str]:
-    return re.findall(r"^    (\w+)  ", text, re.M)
+    return re.findall(r"^    (\w+)(?: |$)", text, re.M)
 
 
 def test_default_help_lists_exactly_the_seven_main_commands(env):
