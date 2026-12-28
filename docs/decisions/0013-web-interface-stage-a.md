@@ -1,6 +1,7 @@
 # 0013 — Web interface, stage A: complete for reading, on brand
 
 - **Status:** Proposed (2026-12-16). Extends [0011](0011-read-only-web-interface.md) (Proposed) and amends its D4. Relies on [0010](0010-translation-and-replication.md) (the preview writes no plan) and [0009](0009-cellar-layout-and-history.md) (reads take no lock).
+- **Direction change (2026-12-28):** the read-only rule is under review by [0030](0030-web-with-actions.md) (Proposed). Until it is accepted, this ADR holds.
 - **Context:** The page listed agents but hid the translation preview, the status, the version diff and the setup state, and it looked like a raw document. The owner wants it complete for reading and recognisably AgentCellar. It must still only read.
 - **Decision:**
   - **D1 Routes.** All GET or HEAD: `/`, `/pairs`, `/status`, `/setup`, `/agent/<p>/<n>`, `/agent/<p>/<n>/v/<n>`, `/agent/<p>/<n>/to/<target>` (the other platform, else 404), `/agent/<p>/<n>/diff?from=<A>&to=<B>` (`A` and `B` are 1 to 9 digits naming a loaded version, or `cellar` and `source`) and `/static/<name>`. A bad shape is 400 and an unknown value is 404. Values are compared with loaded data and never joined into a path.

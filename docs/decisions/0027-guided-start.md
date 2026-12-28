@@ -1,6 +1,7 @@
 # 0027 — Guided first run: `agentcellar start` and a first-use hint
 
 - **Status:** Proposed. Builds on [0012](0012-guided-setup-init.md) and [0017](0017-map-of-agents-scope-project-relation.md) D10 (`init`), [0007](0007-writing-into-other-tools-folders.md) (writing into a tool's folder) and [0011](0011-read-only-web-interface.md) (the web page). None is edited. Invariants I1..I32 are untouched; one is added (I33).
+- **Update (2026-12-28):** the five-step tour is replaced by the shorter flow of [0029](0029-one-command-onboarding.md); the first-use hint stays.
 - **Context:** After `uv tool install`, nothing says what to do next, and `agentcellar` with no arguments printed an argparse error. The owner asked for "an installer that gives the next steps" and approved: no `curl | sh` installer, guidance inside the command.
 - **Decision:**
   - **D1 No `curl | sh` installer.** It would run unread code with the user's rights, needs a network call (AgentCellar makes none) and duplicates what `uv tool install` does. The next steps are printed by the program itself.

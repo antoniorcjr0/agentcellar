@@ -1,6 +1,8 @@
 # Decision records (ADRs)
 
-One file per decision: `NNNN-title.md` (context, decision, alternatives, consequences). An accepted ADR is never edited: a later one supersedes it. Evidence for a decision lives in `evidence/`.
+One file per decision: `NNNN-title.md` (context, decision, alternatives, consequences). An accepted ADR is never edited: a later one supersedes it. Only 0024 has been accepted by the owner so far; all the others are Proposed.
+
+**Direction (2026-12-28):** basics first (0028), one-command onboarding (0029), then the web as the main flow (0030, not built), then evaluation in several levels (0020 to 0024, 0026: phase 2). Evidence for a decision lives in `evidence/`.
 
 - [0001 Local-first MVP, cloud later](0001-local-first-mvp.md)
 - [0002 Storage, MCP SDK and install path](0002-storage-and-install.md)
@@ -31,3 +33,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0027 Guided first run: `agentcellar start` and a first-use hint (Proposed)](0027-guided-start.md)
 - [0028 Basics first: list, manage, migrate, see what agents do; evaluation is phase 2 (Proposed)](0028-basics-first-evaluation-phase-2.md)
 - [0029 One-command onboarding: install, then type `agentcellar` (Proposed)](0029-one-command-onboarding.md)
+- [0030 The web page as the main flow: setup, migrate and promote from the page (Proposed, not built)](0030-web-with-actions.md)

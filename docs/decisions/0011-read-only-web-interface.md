@@ -1,6 +1,7 @@
 # 0011 — Read-only web interface
 
 - **Status:** Proposed (2026-12-16). Applies the stack choice of [0006](0006-stack.md) (Proposed), and relies on [0009](0009-cellar-layout-and-history.md) (reads need no lock) and [0010](0010-translation-and-replication.md) (manifest, pairing).
+- **Direction change (2026-12-28):** the owner decided the page becomes the main flow, with actions. [0030](0030-web-with-actions.md) (Proposed) would supersede D2 and D6 when accepted. Until then this ADR holds and the page stays read only.
 - **Context:** The owner wants to see agents, versions and one-platform agents on a page. The page must not become a way to write, and it must not be reachable from the network. Every value on it comes from files the tool did not create, so it is untrusted.
 - **Decision:**
   - **D1 Server.** `agentcellar ui [--port N] [--no-open]` runs `http.server.ThreadingHTTPServer` bound to `("127.0.0.1", port)`. The address is a constant: there is no host option. Default port 8765; `0` picks a free one. No framework, no JavaScript, no new dependency. One CSS file ships in the package.

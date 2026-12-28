@@ -1,6 +1,7 @@
 # 0026 — Say on the web when no quality test was run, and how to run one
 
 - **Status:** Proposed. Builds on [0023](0023-web-quality.md) (Quality on the page, read only, invariant I32), [0021](0021-routing-eval.md) and [0022](0022-task-eval.md) (the L2 and L3 commands and caps) and [0024](0024-quality-noise.md) D3 (distinct agents). None is edited. Invariants I1..I32 are untouched.
+- **Direction change (2026-12-28):** the owner's "keep the page read only" decision is under review by [0030](0030-web-with-actions.md) (Proposed), and evaluation is phase 2 ([0028](0028-basics-first-evaluation-phase-2.md)). Until then this ADR holds.
 - **Context:** `/quality` shows "not measured" boxes, but never says plainly that no test was ever run on this cellar, and nowhere on the web is it explained how to run one. The owner decided the page stays read only (no button that runs a test): it explains and prints commands to copy.
 - **Decision:**
   - **D1 State of testing.** `quality_view.testing_of` (core, pure) counts distinct agents (worktree copies folded) with a stored L2 result, with a stored L3 result, and with a stale result, and the latest date. Three states: `none` (no L2 and no L3 result for any agent), `some` (at least one, none stale) and `stale` (some stored result no longer matches its file; the existing stale detection is reused, not rewritten). `stale` wins over `some`. The banner at the top of `/quality` says the state in words and carries the class `testing testing-<state>`; colour is never the only cue.
