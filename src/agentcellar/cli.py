@@ -1436,10 +1436,12 @@ def start_roots(args: argparse.Namespace, asking: bool) -> list[str] | None:
         if detected:
             question = "Scan these? [Y/n, or type folders to scan; add PATH adds one]: "
         else:
-            question = "Type the folders to scan (quote a path with spaces): "
+            question = "Type the folders to scan, or Enter to use only your user folders: "
         answer = ask(question)
         if answer is None:
             return None
+        if not detected and not answer.strip():
+            return []
         if detected and answer.lower() in YES:
             return detected
         if answer.lower() in ("n", "no"):
@@ -1491,9 +1493,6 @@ def run_start(args: argparse.Namespace) -> int:
     roots = start_roots(args, asking)
     if roots is None:
         print("nothing changed: no answer")
-        return 0
-    if not roots:
-        print(nothing_found_text(roots))
         return 0
     started = clock()
     mapped = map_roots(

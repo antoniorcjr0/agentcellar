@@ -242,3 +242,10 @@ def test_serve_never_prints_the_hint(env, monkeypatch):
 def test_where_note_has_a_space_after_the_comma(env):
     _, out, _ = env.run("where")
     assert "nested folders, trust set" in out and ",trust" not in out
+
+
+def test_start_with_no_projects_still_registers_the_user_folder(world):
+    make_folder(world.env.home / ".claude" / "agents", {"helper.md": claude_text("helper")})
+    code, out, _ = start(world, stdin="\n\nn\n")
+    assert code == 0 and "(user): 1 agent" in out
+    assert len(registered(world)) == 1
