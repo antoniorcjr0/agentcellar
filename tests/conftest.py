@@ -62,6 +62,11 @@ def codex_text(name: str, description: str = "Does a job.") -> str:
     )
 
 
+def without_hint(err: str) -> str:
+    """Stderr without the first-use hint, which an empty cellar adds (ADR 0027)."""
+    return err.replace("First time here? Run: agentcellar start\n", "")
+
+
 def make_folder(path: Path, files: dict[str, str | bytes]) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():

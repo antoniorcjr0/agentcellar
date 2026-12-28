@@ -70,7 +70,13 @@ uvx --from git+https://github.com/antoniorcjr0/agentcellar agentcellar --version
 
 To work on the code instead, clone the repository and run `uv sync` (see [Contributing](#contributing)).
 
-Then run the guided setup. It finds every agent folder under your project roots, shows the map, and registers the folders you choose after you confirm the exact list. `--dry-run` prints the map and the plan and changes nothing:
+Then run the guided first run. It walks through `where`, `scan`, `init`, a `check` summary and an offer to open the web page, explains each step in plain English and asks before each one. Nothing is written without your `y`, and it never touches the configuration of Claude Code or Codex. `agentcellar` with no arguments also tells you about it.
+
+```bash
+agentcellar start
+```
+
+If you prefer to run the setup step alone, run the guided setup. It finds every agent folder under your project roots, shows the map, and registers the folders you choose after you confirm the exact list. `--dry-run` prints the map and the plan and changes nothing:
 
 ```bash
 agentcellar init

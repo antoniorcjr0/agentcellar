@@ -18,7 +18,7 @@ from agentcellar.replica_files import gather
 from agentcellar.replicate import Request, build_plan
 from agentcellar.sources import agentcellar_home
 from agentcellar.ui_pages import plan_sections
-from conftest import claude_text, codex_text, make_folder, snapshot
+from conftest import claude_text, codex_text, make_folder, snapshot, without_hint
 
 GOLDEN = Path(__file__).parent / "golden" / "trust"
 STATES = ("trusted", "not trusted", "unknown")
@@ -160,7 +160,7 @@ def test_where_and_list_warn_once_unless_trusted(env, monkeypatch, state):
     wanted = {"trusted": "", "not trusted": TRUST_WARNING, "unknown": UNKNOWN_WARNING}[state]
     for command in (["where"], ["list"]):
         _, out, err = env.run(*command)
-        assert err == ""
+        assert without_hint(err) == ""
         assert out.count(TRUST_WARNING) == (0 if state == "trusted" else 1)
         assert (wanted in out) if wanted else True
     assert f"trust: {state}" in env.run("where")[1]

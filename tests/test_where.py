@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import claude_text, codex_text, make_folder, snapshot
+from conftest import claude_text, codex_text, make_folder, snapshot, without_hint
 
 GOLDEN = Path(__file__).parent / "golden"
 
@@ -53,10 +53,10 @@ def check_golden(path: Path, text: str) -> None:
 def test_where_matches_the_golden_text_and_json(env, monkeypatch, case):
     CASES[case](env, monkeypatch)
     code, out, err = env.run("where")
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     check_golden(GOLDEN / f"where_{case}.txt", normalized(env, out))
     code, out, err = env.run("where", "--json")
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     document = json.loads(out)
     assert set(document) == {"env", "places", "warnings", "not_read"}
     check_golden(GOLDEN / f"where_{case}.json", normalized(env, out))

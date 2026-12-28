@@ -5,7 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from conftest import claude_text, codex_text, make_folder, snapshot
+from conftest import claude_text, codex_text, make_folder, snapshot, without_hint
 
 GOLDEN = Path(__file__).parent / "golden"
 NOT_READ_LINE = "not read: managed settings, --agents, plugins\n"
@@ -62,10 +62,10 @@ def normalized(env, text: str) -> str:
 def check_case(env, case):
     root = CASES[case](env)
     code, out, err = env.run("scan", str(root))
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert (GOLDEN / f"scan_{case}.txt").read_text(encoding="utf-8") == normalized(env, out)
     code, out, err = env.run("scan", str(root), "--json")
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert set(json.loads(out)) == {
         "roots",
         "global",
@@ -223,11 +223,11 @@ def test_scan_hostile_folder_names_exit_0_in_text_and_json(env):
             text = claude_text(file_name[0], description)
             Path(os.fsdecode(folder), file_name).write_text(text, encoding="utf-8")
     code, out, err = env.run("scan", str(root))
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert "bad\\xffbyte" in out and "\\udc" not in out and "line break" in out
     assert "identical: claude a (4 copies)" in out and "divergent: claude b (4 copies)" in out
     code, raw, err = env.run("scan", str(root), "--json")
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert "udc" not in raw  # the JSON itself escapes a backslash, so look at the parsed value
     for key in ("identical", "divergent"):
         copies = json.loads(raw)["relations"][key][0]["copies"]

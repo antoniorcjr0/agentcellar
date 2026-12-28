@@ -27,13 +27,14 @@ agentcellar list [--platform claude|codex] [--source <path>] [--json]
 agentcellar find "<task>" [--limit N] [--platform claude|codex] [--source <path>] [--json]
 agentcellar serve
 agentcellar init [--yes] [--dry-run] [--roots PATH [PATH ...]] [--skip-scan] [--skip-sources] [--skip-mcp]
+agentcellar start [--yes] [--dry-run] [--roots PATH [PATH ...]] [--skip-mcp]
 ```
 
 - `sources add` registers an existing directory. The platform comes from its files (`.md` is Claude, `.toml` is Codex). A directory with both kinds, or with neither, needs `--platform`. Adding a path twice, a missing path or a file path is an error.
 - `sources remove` also works when the folder no longer exists.
 - Paths are stored absolute, with symlinks resolved.
 - The configuration is `sources.json` in the AgentCellar home, `~/.agentcellar/` unless `AGENTCELLAR_HOME` is set. The first command that loads the configuration creates the home. A configuration file that cannot be read is reported and left untouched.
-- Errors such as a missing path or an unregistered source print `error: <message>` on stderr and exit with code 1. Usage errors caught by argparse (no subcommand, an unknown option, an invalid `--platform`) print argparse's usage message and exit with code 2.
+- Errors such as a missing path or an unregistered source print `error: <message>` on stderr and exit with code 1. Usage errors caught by argparse (an unknown option, an invalid `--platform`) print argparse's usage message and exit with code 2.
 
 ### `agentcellar list`
 The table has the columns `PLATFORM NAME DESCRIPTION SOURCE CELLAR NOTE`, sorted by platform, then name, then path. The description is cut to 60 characters; `SOURCE` is the agent file (the cellar file for a cellared agent). `CELLAR` is `yes`, `yes (source differs)` or `no`, see [The cellar](#the-cellar). `NOTE` says `duplicate name` for every agent whose name occurs more than once in the listing (across platforms too). After the table come a summary line, `claude: <n>, codex: <n>, skipped: <n>`, and one `warning: <path>: <reason>` line for each skipped file. With no source registered, `list` still shows the agents in the cellar; only when the cellar has no agent either is the output `no sources registered` followed by the summary line. A file that cannot be read as an agent (including invalid UTF-8 or extreme nesting) is skipped, and the exit code stays 0. In the table and the warning lines, control characters in agent text and paths are shown as one space each; `--json` keeps the original text. A registered folder that no longer exists is one skipped entry with the reason `source folder not found`. `--platform` and `--source` limit what is read, so counts and duplicate flags apply to what was read. Like every command that opens the cellar, `list` creates the AgentCellar home and `cellar.lock` if they are missing. Beyond that it writes only the record of a hand edit of a cellar file, inside the home. If the home cannot be written, `list` fails with `error: <message>` and exit code 1.
@@ -264,6 +265,22 @@ Level L3 (ADR 0022, Proposed). `eval init <agent> [--platform P]` writes a skele
 - **Exit codes.** `--dry-run` prints the plan, changes nothing, exits 0. With nothing to do it prints `nothing to do` and exits 0. Without a terminal and without `--yes` it changes nothing and exits 1 with `run with --yes or in a terminal`. `--yes` is your permission on that command line: it runs every step, a failed step does not stop the others, and the exit code is 1 if any failed. Declining every step exits 0.
 - **Undo.** The summary lists what changed and the command to undo each change: `agentcellar sources remove <path>`, `claude mcp remove agentcellar --scope user`, `codex mcp remove agentcellar`.
 - **Limit.** The automated tests use fake `claude` and `codex` scripts that record their arguments. No test runs the real tools, so the real `mcp list` output format and the `mcp add` forms were never checked against the real tools. Only the `mcp` subcommand names and the `mcp remove` forms were read from their `--help` text; the `add` forms follow the project's own notes. Try it on your own machine with `--dry-run` first. The rules are in [ADR 0012](decisions/0012-guided-setup-init.md) (Proposed).
+
+## First run (`agentcellar start`)
+`agentcellar start [--yes] [--dry-run] [--roots PATH [PATH ...]] [--skip-mcp]` walks a new user through five steps, in order. Each step is explained in plain English and asked with `Continue? [Y/n/skip]` before it runs: Enter continues, `skip` goes to the next step, `n` stops the tour.
+
+1. `where`: what Claude Code and Codex read, with the two-Codex-homes warning when it applies.
+2. `scan`: the roots to scan, the same candidates as `init` (Enter accepts, or type folders).
+3. `init`: the existing flow, called with the roots from step 2. It shows the plan and asks before it writes; `start` has no write logic of its own.
+4. `check` summary: how many agents are at L1 and L0 and the most common finding. No model, reads only.
+5. `ui`: prints the command and where it listens (`http://127.0.0.1:8765/`, read only). It starts the page only if you answer `y`, in the foreground; Ctrl+C stops it.
+
+- `--dry-run` creates nothing, not even the cellar home, and runs no program.
+- `--yes` asks nothing and takes the safe defaults. It registers the proposed folders as `init --yes` does, but it never registers the MCP server: `init --yes` runs `claude mcp add` and `codex mcp add`, `start --yes` does not, and says so. Run `agentcellar init` to register it.
+- `--skip-mcp` and `--roots` mean what they mean in `init`. Without `--yes`, the MCP prompt of `init` is shown as usual (default No).
+- With no terminal and no `--yes`, `start` prints what it would do and exits 0, with a note on stderr. It never waits for input.
+
+**First-use hint.** `agentcellar` with no arguments prints the help and `First time? Run: agentcellar start`, and exits 0. After `list`, `find`, `scan`, `status`, `check`, `where` and `ui`, when no source is registered, one line `First time here? Run: agentcellar start` is printed on stderr, so pipes, `--json` and the MCP server are not affected. It is not printed when a source is registered, with `--json`, or by `serve`. Reasons: [ADR 0027](decisions/0027-guided-start.md) (Proposed).
 
 ## The read-only web page
 `agentcellar ui [--port N] [--no-open]` shows your agents on a page at `http://127.0.0.1:8765/` (`--port 0` picks a free port and prints the address) and opens your browser unless you pass `--no-open`. Ctrl+C stops it. Every request reads the sources and the cellar again, so a change made in a terminal appears when you reload.

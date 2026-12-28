@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import claude_text, make_folder, snapshot
+from conftest import claude_text, make_folder, snapshot, without_hint
 
 GOLDEN = Path(__file__).parent / "golden"
 GOOD = "Reviews code changes for style problems. Use proactively after code changes."
@@ -106,7 +106,7 @@ def test_check_copies_of_one_name_outside_the_map_are_not_rivals(env):
         assert env.run("sources", "add", str(folder))[0] == 0
     os.chdir(make_folder(env.root / "work", {}))
     code, out, err = env.run("check", "--json")
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert "Q06" not in out  # copies of one name are never rivals
 
 
@@ -114,10 +114,10 @@ def test_check_copies_of_one_name_outside_the_map_are_not_rivals(env):
 def test_check_golden(env, case):
     CASES[case](env)
     code, out, err = env.run("check")
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert (GOLDEN / f"check_{case}.txt").read_text(encoding="utf-8") == normalized(env, out)
     code, out, err = env.run("check", "--json")
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert set(json.loads(out)) == {
         "limit",
         "levels_note",
@@ -173,7 +173,7 @@ def test_check_report_is_the_same_as_stdout_and_never_overwritten(env):
     fixture_home(env)
     target = env.root / "report.json"
     code, out, err = env.run("check", "--json", "--report", str(target))
-    assert (code, err) == (0, "")
+    assert (code, without_hint(err)) == (0, "")
     assert out == target.read_text(encoding="utf-8") + f"written to {target}\n"
     code, out, err = env.run("check", "--report", str(target))
     assert (code, out) == (2, "")
