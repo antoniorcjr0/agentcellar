@@ -519,7 +519,7 @@ def translate_hint(command: str | None) -> tuple[Html | str, ...]:
 
 def glance_section(view: View, copies: list[Agent]) -> Html:
     """What the agent does, in a few fields, and the command that translates it (ADR 0028 D6)."""
-    users = [p.path for p in view.locations.places if p.reason == "user"]
+    users = [p.path for p in view.locations.places if p.reason in ("user", "env override")]
     card = build_card(copies, users)
     files = sum(len(v.paths) for v in card.versions)
     same = "identical" if len(card.versions) == 1 else f"{len(card.versions)} different versions"

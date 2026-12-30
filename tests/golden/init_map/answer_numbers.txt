@@ -16,5 +16,5 @@ Found
   warning: Codex ignores the agents in this folder until the project is trusted. To trust it, run codex in the project and accept the prompt, or run codex exec --trust. AgentCellar does not change the Codex configuration.
   tools: skipped (--skip-mcp)
 
-Registered 2 folders, 2 agents (1 project). Undo all: run agentcellar sources remove PATH once per folder (--verbose prints each command).
+Registered 2 folders (1 project), 1 agent (2 files). Undo all: run agentcellar sources remove PATH once per folder (--verbose prints each command).
 Next: agentcellar list, agentcellar ui

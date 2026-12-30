@@ -5,11 +5,13 @@ real one lives in `locations_fs.py`. Nothing here reads the environment or the c
 the caller passes them in.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any, Literal, Protocol
 
+from agentcellar.listing import count_text
 from agentcellar.models import VERIFIED, Platform
 from agentcellar.replicate import printable
 
@@ -246,8 +248,9 @@ def _state(place: Place) -> str:
         return "not found"
     if not place.is_dir:
         return "not a folder"
-    agents = f"{place.count} agent" + ("" if place.count == 1 else "s")
-    text = f"{agents}, " + ("registered" if place.registered else "not registered")
+    text = f"{count_text(place.count, place.count)}, " + (
+        "registered" if place.registered else "not registered"
+    )
     return text + (f", trust: {place.trust}" if place.trust else "")
 
 
@@ -271,7 +274,7 @@ def _abbreviated_text(text: str, locations: Locations) -> str:
     """A path below a variable's folder inside a warning reads `$VARIABLE/rest` (ADR 0031)."""
     for name, value in locations.env:
         if value:
-            text = text.replace(value.rstrip("/") + "/", f"${name}/")
+            text = re.sub(re.escape(value.rstrip("/")) + r"(?![\w.-])", f"${name}", text)
     return text
 
 

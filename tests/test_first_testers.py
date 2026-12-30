@@ -60,14 +60,17 @@ def test_counts_are_the_same_everywhere(world):
     _, listed, _ = run(world, "list")
     assert AGENTS_AND_FILES in listed.splitlines()
     _, shown, _ = run(world, "show", "deployer")
-    assert "1 agent (2 files)" in shown
+    assert "Files (2 files," in shown and "1 agent (2 files)" not in shown
     _, page = get("/", world.env.cellar)
     assert f"{AGENTS_AND_FILES}: " in page
 
 
 def test_no_module_formats_agent_counts_itself():
     pattern = re.compile(r"\}\s+agents?\b|_plural\(.*agent")
-    names = "cli.py onboarding.py ui_pages.py ui_map.py ui_quality.py quality_view.py mcp_server.py"
+    names = (
+        "cli.py onboarding.py init_plan.py agent_map.py ui_pages.py ui_map.py ui_quality.py "
+        "quality_view.py mcp_server.py"
+    )
     offenders = [
         f"{name}:{number}"
         for name in names.split()
@@ -154,8 +157,23 @@ def test_where_prints_the_codex_home_in_full_once(world, monkeypatch):
     make_folder(world.env.home / ".codex" / "agents", {"c.toml": codex_text("c")})
     monkeypatch.setenv("CODEX_HOME", str(orca))
     _, out, _ = run(world, "where")
-    assert out.count(f"CODEX_HOME: {orca}\n") == 1
-    assert f"{orca}/" not in out and out.count("$CODEX_HOME/agents") >= 1
+    assert out.count(str(orca)) == 1
+    assert "two Codex homes" in out and out.count("$CODEX_HOME/agents") >= 1
+
+
+def test_scan_prints_the_codex_home_in_full_once(world, monkeypatch):
+    orca = make_folder(world.env.root / "orca" / "agents", {"o.toml": codex_text("o")}).parent
+    monkeypatch.setenv("CODEX_HOME", str(orca))
+    _, out, _ = run(world, "scan", str(world.env.root))
+    assert out.count(str(orca)) == 1 and "(CODEX_HOME)" in out
+
+
+def test_home_counts_an_agent_under_codex_home_as_global(world, monkeypatch):
+    orca = make_folder(world.env.root / "orca" / "agents", {"o.toml": codex_text("o")}).parent
+    monkeypatch.setenv("CODEX_HOME", str(orca))
+    assert world.env.run("sources", "add", str(orca / "agents"), "--platform", "codex")[0] == 0
+    _, out, _ = run(world)
+    assert "1 global" in out
 
 
 # -- R5: --help fits ----------------------------------------------------------------------------
@@ -182,10 +200,15 @@ def test_start_mcp_question_says_what_changes(world, monkeypatch):
     fixture(world)
     answers = []
     monkeypatch.setattr(cli, "ask", lambda q: answers.append(q) or "")
-    steps = [type("S", (), {"command": ["tool", "mcp", "add"], "undo": "tool mcp remove"})()]
+    steps = [
+        type("S", (), {"target": t, "command": ["tool", "mcp", "add"], "undo": "tool mcp remove"})()
+        for t in ("claude", "codex")
+    ]
     cli.print_mcp_offer(steps)
     out = world.env.capsys.readouterr().out
     assert "settings" in out and "Claude Code" in out and "Codex" in out
+    cli.print_mcp_offer(steps[1:])
+    assert "settings of Codex," in world.env.capsys.readouterr().out
     assert "undo: tool mcp remove" in out
     assert cli.MCP_QUESTION.endswith("[y/N] ")
 

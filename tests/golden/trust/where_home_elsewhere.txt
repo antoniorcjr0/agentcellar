@@ -8,5 +8,5 @@ Codex
   $CODEX_HOME/agents (env override): not found
   note: verified (Codex 0.171.0, 2026-12-17): project folders are read recursively and from the repository root down; a project agent beats a personal one; the name field is the identity. Inferred: a root without .git, subfolders of the personal folder, the order among nested folders, trust set on a parent folder
 Warnings
-  two Codex homes: CODEX_HOME is set to <root>/codexhome and <home>/.codex also exists. Only $CODEX_HOME/agents is looked at here; <home>/.codex is not read
+  two Codex homes: CODEX_HOME is set to $CODEX_HOME and <home>/.codex also exists. Only $CODEX_HOME/agents is looked at here; <home>/.codex is not read
 not read: managed settings, --agents, plugins

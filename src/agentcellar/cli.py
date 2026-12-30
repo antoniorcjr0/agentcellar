@@ -74,6 +74,7 @@ from agentcellar.init_plan import (
     parse_selection,
     prompt,
     propose,
+    proposed_text,
     render_outcome,
     render_plan,
     render_proposal,
@@ -91,6 +92,7 @@ from agentcellar.listing import (
 )
 from agentcellar.locations import (
     NOT_READ_TEXT,
+    TOOL_NAMES,
     Locations,
     claude_order,
     codex_order,
@@ -742,7 +744,7 @@ def run_show(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    users = [p.path for p in read_model().places if p.reason == "user"]
+    users = [p.path for p in read_model().places if p.reason in ("user", "env override")]
     store = CellarFiles(home)
     cards = []
     for platform in PLATFORMS:
@@ -1484,14 +1486,16 @@ def start_roots(args: argparse.Namespace, asking: bool) -> list[str] | None:
 
 def start_register(picked: Sequence[Proposed], asking: bool) -> bool | None:
     count = len(picked)
-    agents = sum(i.agents for i in picked)
-    question = f"Register {count} folder{'' if count == 1 else 's'} (agent files: {agents})? [Y/n] "
+    question = (
+        f"Register {count} folder{'' if count == 1 else 's'} ({proposed_text(picked)})? [Y/n] "
+    )
     return confirm(question, True) if asking else True
 
 
 def print_mcp_offer(steps: Sequence[Any]) -> None:
+    tools = " and of ".join(TOOL_NAMES.get(step.target, step.target) for step in steps)
     print(
-        "This adds an entry to the settings of Claude Code and of Codex, so that they can ask "
+        f"This adds an entry to the settings of {tools}, so that they can ask "
         "AgentCellar for your agents.\nIt would run:"
     )
     for step in steps:
@@ -1611,7 +1615,7 @@ def load_overview() -> Overview:
     if not home.is_dir():
         return overview([], [], 0)
     loaded = load_agents(home)
-    users = [p.path for p in read_model().places if p.reason == "user"]
+    users = [p.path for p in read_model().places if p.reason in ("user", "env override")]
     return overview(loaded.agents, users, len(load_sources(home)))
 
 

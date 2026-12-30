@@ -379,10 +379,6 @@ def shown(text: str) -> str:
     return printable(_safe(text))
 
 
-def _agents(count: int) -> str:
-    return f"{count} agent" + ("" if count == 1 else "s")
-
-
 def _global_label(entry: GlobalFolder) -> str:
     if entry.variable is None:
         return ""
@@ -464,7 +460,8 @@ def scan_text(found: AgentMap, max_projects: int | None = None, verbose: bool = 
     lines.append("Global")
     for g in found.globals:
         lines.append(
-            f"  {TOOL_NAMES[g.platform]} {shown(g.path)}{_global_label(g)}: {_agents(g.count)}"
+            f"  {TOOL_NAMES[g.platform]} {shown(g.path)}{_global_label(g)}: "
+            f"{count_text(g.count, g.count)}"
         )
     if not found.globals:
         lines.append("  none")

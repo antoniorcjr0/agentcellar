@@ -317,7 +317,7 @@ def test_the_mcp_step_keeps_its_own_confirmation(world):
 def test_the_summary_counts_agents_and_projects_and_says_what_is_next(world):
     work = typical(world.env)
     _, out, _ = init(world, "--yes", "--skip-mcp", "--roots", str(work))
-    assert "Registered 5 folders, 7 agents (2 projects). Undo all:" in out
+    assert "Registered 5 folders (2 projects), 5 agents (7 files). Undo all:" in out
     assert "undo:" not in out and "register " not in out.split("Proposed")[1].split("Registered")[0]
     assert out.rstrip().endswith("Next: agentcellar list, agentcellar ui")
 

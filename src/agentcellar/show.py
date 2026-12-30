@@ -9,7 +9,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePath
 
-from agentcellar.listing import count_text
 from agentcellar.locations import TOOL_NAMES
 from agentcellar.models import Agent, Platform
 from agentcellar.replicate import Plan, printable
@@ -101,8 +100,6 @@ def render_card(card: Card, translation: str) -> str:
         f"  Model: {printable(card.model)}",
     ]
     total = sum(len(v.paths) for v in card.versions)
-    if total > 1:
-        lines.append(f"  {count_text(1, total)}")
     if len(card.versions) == 1:
         label = "1 file" if total == 1 else f"{total} identical files"
         lines.append(f"  Files ({label}):")

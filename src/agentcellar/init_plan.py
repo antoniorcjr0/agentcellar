@@ -4,12 +4,14 @@ Finding folders and tools and running commands is `init_env.py`; the prompt loop
 Everything shown here comes from paths and tool output, which are untrusted (ADR 0012).
 """
 
+import os
 import shlex
 from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Literal
 
 from agentcellar.agent_map import AgentMap, shown
+from agentcellar.listing import agent_counts, count_text
 from agentcellar.locations import TOOL_NAMES, Trust, label, trust_warning
 from agentcellar.models import Platform
 from agentcellar.replicate import printable
@@ -157,14 +159,9 @@ def render_plan(findings: Findings, steps: list[Step]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _agents(count: int) -> str:
-    return f"{count} agent" if count == 1 else f"{count} agents"
-
-
 def _counts(folder: Folder) -> str:
-    if folder.skipped is None:
-        return _agents(folder.agents)
-    return f"{_agents(folder.agents)}, {folder.skipped} skipped"
+    text = count_text(folder.agents, folder.agents)
+    return text if folder.skipped is None else f"{text}, {folder.skipped} skipped"
 
 
 def _tool_text(tool: Tool) -> str:
@@ -235,6 +232,7 @@ class Proposed:
     platform: Platform
     agents: int
     project: str | None  # the canonical folder of the project; None for a user folder
+    keys: tuple[tuple[str, str], ...] = ()  # (platform, name) of each file; empty when unknown
 
 
 @dataclass(frozen=True)
@@ -244,9 +242,20 @@ class Proposal:
     not_offered: tuple[NotOffered, ...] = ()
 
 
+def proposed_text(items: Collection[Proposed]) -> str:
+    """Agents and files of folders, as everywhere else; a name in two folders counts once."""
+    files = sum(i.agents for i in items)
+    if not all(i.keys for i in items):
+        return count_text(files, files)
+    return count_text(agent_counts(k for i in items for k in i.keys)[0], files)
+
+
 def propose(found: AgentMap, registered: Collection[str]) -> Proposal:
     """The user folders and one folder per project (the canonical copy, never a worktree copy)
     that hold agents. Empty folders and folders already registered are not proposed."""
+    in_folder: dict[str, list[tuple[str, str]]] = {}
+    for o in found.occurrences:
+        in_folder.setdefault(os.path.dirname(o.path), []).append((o.platform, o.name))
     candidates: list[tuple[Platform, str, int, str | None]] = [
         (g.platform, g.path, g.count, None) for g in found.globals
     ]
@@ -263,7 +272,12 @@ def propose(found: AgentMap, registered: Collection[str]) -> Proposal:
         elif any(ord(c) < 32 or 127 <= ord(c) < 160 for c in path):
             refused.append(NotOffered(path, control_character_reason()))
         else:
-            items.append(Proposed(len(items) + 1, path, platform, count, project))
+            keys = tuple(in_folder.get(path, ()))
+            items.append(
+                Proposed(
+                    len(items) + 1, path, platform, count, project, keys * (len(keys) == count)
+                )
+            )
     return Proposal(tuple(items), tuple(known), tuple(refused))
 
 
@@ -285,7 +299,7 @@ def render_proposal(proposal: Proposal, worktree_copies: int = 0) -> str:
 
 def _proposed_line(item: Proposed) -> str:
     where = "user" if item.project is None else "project"
-    return f"{TOOL_NAMES[item.platform]} {shown(item.path)} ({where}): {_agents(item.agents)}"
+    return f"{TOOL_NAMES[item.platform]} {shown(item.path)} ({where}): {proposed_text([item])}"
 
 
 SELECTION_HELP = "all, global, none, or numbers such as 1 3 5; Enter = none"
@@ -320,11 +334,10 @@ def folders_of(items: Collection[Proposed]) -> tuple[Folder, ...]:
 
 def render_totals(done: Collection[Proposed], *, next_step: bool = True) -> str:
     projects = len({i.project for i in done if i.project is not None})
-    agents = sum(i.agents for i in done)
     folders = f"{len(done)} {'folder' if len(done) == 1 else 'folders'}"
     text = (
-        f"Registered {folders}, {_agents(agents)} ({projects} "
-        f"{'project' if projects == 1 else 'projects'}). Undo all: run "
+        f"Registered {folders} ({projects} {'project' if projects == 1 else 'projects'}), "
+        f"{proposed_text(done)}. Undo all: run "
         "agentcellar sources remove PATH once per folder (--verbose prints each command)."
     )
     return text + "\nNext: agentcellar list, agentcellar ui" if next_step else text
