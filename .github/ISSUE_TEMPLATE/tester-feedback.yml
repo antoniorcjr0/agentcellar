@@ -1,0 +1,53 @@
+name: Tester feedback
+description: Tell us how the first 10 minutes went
+title: "Tester feedback: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying AgentCellar. Never paste agent contents that hold secrets, and remove personal paths from anything you paste.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Linux or macOS, with the version
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.12"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Output of `agentcellar --version`
+    validations:
+      required: true
+  - type: textarea
+    id: hesitated
+    attributes:
+      label: Where did you hesitate?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect and not find?
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: Did a number or a message look wrong?
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed personal paths from anything I pasted
+          required: true

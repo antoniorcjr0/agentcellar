@@ -19,6 +19,17 @@ List them, manage them, copy them from one tool to the other, and see what each 
 
 ---
 
+## Try it
+
+```bash
+uv tool install git+https://github.com/antoniorcjr0/agentcellar
+agentcellar
+```
+
+Proof of concept: expect rough edges. Linux and macOS; Windows is not supported yet.
+
+Take 10 minutes with the [testing guide](docs/TESTING.md), then tell us what happened with the [feedback form](https://github.com/antoniorcjr0/agentcellar/issues/new?template=tester-feedback.yml).
+
 ## Why
 
 If you use both Claude Code and Codex, your subagents end up scattered: Markdown files with YAML in one tool, TOML files in the other, per-project copies, and no memory of what changed. You write a good agent once and cannot find it a month later, or you copy it by hand and silently lose settings on the way.
@@ -71,7 +82,7 @@ The first `agentcellar` says what the tool does and asks `Set up now? [Y/n]`. En
 ```text
 How to use: you have 4 agents in 3 folders
   See one:        agentcellar show builder
-  Find by task:   agentcellar find 'Build shop app'
+  Find by task:   agentcellar find 'review a pull request'
   Copy it over:   agentcellar replicate builder
   Make global:    agentcellar promote builder
   See them all:   agentcellar ui
@@ -82,9 +93,10 @@ Every later `agentcellar` prints the short home: the counts and three commands w
 
 ```text
 AgentCellar: 4 agents in 3 folders: 1 global, 3 only in projects, 0 agents have copies that differ.
+Your cellar is kept in ~/.agentcellar (change it with AGENTCELLAR_HOME).
 Try:
   agentcellar show builder
-  agentcellar find 'Build shop app'
+  agentcellar find 'review a pull request'
   agentcellar ui
 All commands: agentcellar --help-all
 ```

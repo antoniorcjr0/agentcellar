@@ -24,7 +24,7 @@ from agentcellar.agent_map import (
     shown,
     worktree_folds,
 )
-from agentcellar.listing import copy_notes
+from agentcellar.listing import copy_notes, count_text
 from agentcellar.locations import TOOL_FOLDERS, TOOL_NAMES, claude_order, codex_order
 from agentcellar.map_fs import FsMapProbe, user_folders
 from agentcellar.models import PLATFORMS, Agent, Platform
@@ -582,12 +582,13 @@ def _headline(found: AgentMap) -> str:
     everywhere = {(o.platform, o.name) for o in counted if o.scope == "global"}
     also = sum(o.scope == "project" and (o.platform, o.name) in everywhere for o in counted)
     distinct = len({(o.platform, o.name) for o in counted})
-    lead = f"{distinct} distinct agents" if distinct else "No agents placed on the map"
+    lead = (
+        count_text(distinct, len(found.occurrences)) if distinct else "No agents placed on the map"
+    )
     only_projects = distinct - len(everywhere)
     return (
         f"{lead}: {len(everywhere)} global, {only_projects} only in projects, "
-        f"across {counts.projects} projects (global agents with a project copy: {also}; "
-        f"{len(found.occurrences)} files counting worktree copies)"
+        f"across {counts.projects} projects (global agents with a project copy: {also})"
     )
 
 

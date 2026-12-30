@@ -34,3 +34,4 @@ One file per decision: `NNNN-title.md` (context, decision, alternatives, consequ
 - [0028 Basics first: list, manage, migrate, see what agents do; evaluation is phase 2 (Proposed)](0028-basics-first-evaluation-phase-2.md)
 - [0029 One-command onboarding: install, then type `agentcellar` (Proposed)](0029-one-command-onboarding.md)
 - [0030 The web page as the main flow: setup, migrate and promote from the page (Proposed, not built)](0030-web-with-actions.md)
+- [0031 First testers: counts, find example, cellar location, TESTING.md, macOS CI (Proposed)](0031-first-testers.md)

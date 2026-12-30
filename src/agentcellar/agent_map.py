@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any, Literal, Protocol
 
+from agentcellar.listing import agent_counts, count_text
 from agentcellar.locations import NOT_READ, NOT_READ_TEXT, TOOL_NAMES
 from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
 from agentcellar.replicate import printable
@@ -408,6 +409,11 @@ def worktree_copy_count(found: AgentMap) -> int:
     return sum(o.role == "worktree_copy" for o in found.occurrences)
 
 
+def found_text(found: AgentMap) -> str:
+    """Every agent file found, in the one way agent counts are written."""
+    return count_text(*agent_counts((o.platform, o.name) for o in found.occurrences))
+
+
 def scan_summary(found: AgentMap, list_warnings: bool = False) -> str:
     """The numbers first: what was found, how many agents sit in more than one place."""
     projects = len(found.projects)
@@ -418,6 +424,7 @@ def scan_summary(found: AgentMap, list_warnings: bool = False) -> str:
         f"  {roots} root{'' if roots == 1 else 's'}, {projects} "
         f"project{'' if projects == 1 else 's'}, "
         f"{globals_} global agent{'' if globals_ == 1 else 's'}",
+        f"  found: {found_text(found)}",
         f"  agents with identical copies: {len(_groups(found, 'identical'))}, "
         f"with divergent copies: {len(_groups(found, 'divergent'))}, "
         f"only in a worktree: {len(_worktree_lines(found, True))}",

@@ -17,6 +17,7 @@ from typing import Any, cast
 
 from agentcellar import __version__
 from agentcellar.agent_map import (
+    found_text,
     scan_data,
     scan_summary,
     scan_text,
@@ -79,7 +80,15 @@ from agentcellar.init_plan import (
     render_summary,
     render_totals,
 )
-from agentcellar.listing import Listing, build_listing, copy_marks, copy_notes, summary_counts
+from agentcellar.listing import (
+    Listing,
+    agent_counts,
+    build_listing,
+    copy_marks,
+    copy_notes,
+    count_text,
+    summary_counts,
+)
 from agentcellar.locations import (
     NOT_READ_TEXT,
     Locations,
@@ -101,6 +110,7 @@ from agentcellar.map_fs import (
 from agentcellar.models import PLATFORMS, Agent, Platform, Skipped
 from agentcellar.onboarding import (
     Overview,
+    cellar_line,
     empty_home_text,
     home_text,
     howto_card,
@@ -246,10 +256,21 @@ def depth_argument(text: str) -> int:
     return value
 
 
+class HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """argparse leaves out the extra indent of sub-commands when it sizes the name column, so a
+    long name such as `replicate` wrapped onto its own line (seen on Python 3.11)."""
+
+    def add_argument(self, action: argparse.Action) -> None:
+        super().add_argument(action)
+        for sub in self._iter_indented_subactions(action):
+            width = len(self._format_action_invocation(sub)) + self._current_indent
+            self._action_max_length = max(self._action_max_length, width)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agentcellar",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=HelpFormatter,
         epilog=MORE_COMMANDS,
     )
     parser.add_argument("--version", action="version", version=f"agentcellar {__version__}")
@@ -263,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
             name,
             **listed,
             description=help,
-            formatter_class=argparse.RawDescriptionHelpFormatter,
+            formatter_class=HelpFormatter,
             **kwargs,
         )
 
@@ -610,6 +631,8 @@ def run_list(args: argparse.Namespace) -> int:
         print()
     elif loaded.nothing_registered:
         print("no sources registered")
+    if listing.rows:
+        print(count_text(*agent_counts((r.agent.platform, r.agent.name) for r in listing.rows)))
     print(format_summary(listing))
     print(NOT_READ_TEXT)
     if args.platform != "claude" and (notice := trust_notice(model)):
@@ -855,11 +878,16 @@ def run_status() -> int:
     return 0
 
 
+def cellar_text() -> str:
+    return cellar_line(agentcellar_home(), Path.home())
+
+
 def run_where(args: argparse.Namespace) -> int:
     locations = read_locations(agentcellar_home(), Path.home(), Path.cwd())
     if args.as_json:
         sys.stdout.write(json.dumps(where_data(locations), indent=2, ensure_ascii=False) + "\n")
     else:
+        print(cellar_text())
         print(where_text(locations), end="")
     return 0
 
@@ -1457,12 +1485,15 @@ def start_roots(args: argparse.Namespace, asking: bool) -> list[str] | None:
 def start_register(picked: Sequence[Proposed], asking: bool) -> bool | None:
     count = len(picked)
     agents = sum(i.agents for i in picked)
-    question = f"Register {count} folder{'' if count == 1 else 's'} ({agents} agents)? [Y/n] "
+    question = f"Register {count} folder{'' if count == 1 else 's'} (agent files: {agents})? [Y/n] "
     return confirm(question, True) if asking else True
 
 
 def print_mcp_offer(steps: Sequence[Any]) -> None:
-    print("To let Claude Code and Codex ask AgentCellar for your agents, this would run:")
+    print(
+        "This adds an entry to the settings of Claude Code and of Codex, so that they can ask "
+        "AgentCellar for your agents.\nIt would run:"
+    )
     for step in steps:
         print(f"  {shlex.join(step.command)}")
         print(f"    undo: {step.undo}")
@@ -1490,6 +1521,8 @@ def run_start(args: argparse.Namespace) -> int:
             print("Run agentcellar start to be asked, or agentcellar init.")
     print()
     home = agentcellar_home()
+    print(cellar_text())
+    print()
     roots = start_roots(args, asking)
     if roots is None:
         print("nothing changed: no answer")
@@ -1503,6 +1536,7 @@ def run_start(args: argparse.Namespace) -> int:
         f"Scanned {len(mapped.roots)} folder(s) in {clock() - started:.1f}s: "
         f"{len(mapped.projects)} project(s), {globals_} global agent(s)"
     )
+    print(f"Found: {found_text(mapped)}")
     for warning in mapped.warnings:
         if warning.startswith("stopped at depth"):
             print(
@@ -1585,7 +1619,7 @@ def run_home() -> int:
     """`agentcellar` alone: set up on a new cellar, a short summary on a used one (ADR 0029)."""
     now = load_overview()
     if now.agents:
-        print(home_text(now), end="")
+        print(home_text(now, cellar_text()), end="")
         return 0
     print(empty_home_text(), end="")
     if not sys.stdin.isatty():

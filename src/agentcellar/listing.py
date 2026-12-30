@@ -154,6 +154,20 @@ def build_listing(
     return Listing(rows, tuple(skipped))
 
 
+def count_text(agents: int, files: int) -> str:
+    """The one way a count of agents is written: distinct agents, then files when they differ."""
+    text = f"{agents} agent" if agents == 1 else f"{agents} agents"
+    if agents == files:
+        return text
+    return f"{text} ({files} file{'' if files == 1 else 's'})"
+
+
+def agent_counts(keys: Iterable[tuple[str, str]]) -> tuple[int, int]:
+    """Distinct agents and files, from one `(platform, name)` per file."""
+    found = list(keys)
+    return len(set(found)), len(found)
+
+
 def summary_counts(listing: Listing) -> dict[str, int]:
     per_platform = Counter(row.agent.platform for row in listing.rows)
     counts: dict[str, int] = {platform: per_platform[platform] for platform in PLATFORMS}

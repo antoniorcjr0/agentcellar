@@ -1,3 +1,4 @@
+Your cellar is kept in <ROOT>/cellar (change it with AGENTCELLAR_HOME).
 Environment
   CLAUDE_CONFIG_DIR: not set
   CODEX_HOME: not set

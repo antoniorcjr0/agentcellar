@@ -606,8 +606,8 @@ def _stale(o: Overview) -> Html:
 
 def testing_banner(t: Testing) -> Html:
     counts = (
-        f"{t.with_l2} of {t.total} agents have a routing result (L2) and {t.with_l3} have a task "
-        f"result (L3). The latest run was on {t.last}."
+        f"Agents with a routing result (L2): {t.with_l2} of {t.total}. With a task result (L3): "
+        f"{t.with_l3}. The latest run was on {t.last}."
     )
     details = {
         "none": (
@@ -617,8 +617,8 @@ def testing_banner(t: Testing) -> Html:
         ),
         "some": counts,
         "stale": (
-            f"{t.stale} of {t.total} agents have a stored result that no longer matches the agent "
-            f"file, because the file changed after the run. Run the test again. {counts}"
+            f"Agents whose stored result no longer matches the agent file, because the file "
+            f"changed after the run: {t.stale} of {t.total}. Run the test again. {counts}"
         ),
     }[t.state]
     return element(

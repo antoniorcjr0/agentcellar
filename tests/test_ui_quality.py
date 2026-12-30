@@ -644,7 +644,7 @@ def test_banner_some_counts_agents_and_date(solo):
     assert '<section class="testing testing-some">' in body
     assert "<strong>Some agents were tested</strong>" in body
     assert (
-        "1 of 1 agents have a routing result (L2) and 0 have a task result (L3). "
+        "Agents with a routing result (L2): 1 of 1. With a task result (L3): 0. "
         f"The latest run was on {DATE}." in body
     )
     assert '<details id="how-to">' in body  # closed
@@ -660,7 +660,7 @@ def test_banner_stale_when_a_result_no_longer_matches(solo):
 
 def test_banner_counts_a_distinct_agent_once(qw):
     body = body_of("/quality", qw.env)
-    assert "2 of 4 agents have a routing result (L2) and 1 have a task result (L3)" in body
+    assert "Agents with a routing result (L2): 2 of 4. With a task result (L3): 1" in body
     assert "testing-stale" in body  # the `stale` agent
 
 

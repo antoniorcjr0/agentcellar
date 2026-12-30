@@ -267,6 +267,14 @@ def _abbreviated(path: str, locations: Locations) -> str:
     return path
 
 
+def _abbreviated_text(text: str, locations: Locations) -> str:
+    """A path below a variable's folder inside a warning reads `$VARIABLE/rest` (ADR 0031)."""
+    for name, value in locations.env:
+        if value:
+            text = text.replace(value.rstrip("/") + "/", f"${name}/")
+    return text
+
+
 def where_text(locations: Locations) -> str:
     lines = ["Environment"]
     lines += [f"  {name}: {_variable_text(value)}" for name, value in locations.env]
@@ -277,14 +285,16 @@ def where_text(locations: Locations) -> str:
                 f"  {printable(_abbreviated(place.path, locations))} "
                 f"{label(place.reason, place.inferred)}: {_state(place)}"
             )
-            lines += [f"    warning: {printable(w)}" for w in place.warnings]
+            lines += [
+                f"    warning: {_abbreviated_text(printable(w), locations)}" for w in place.warnings
+            ]
         if tool == "codex":
             if notice := trust_notice(locations):
                 lines.append(f"  warning: {notice}")
             lines.append(f"  note: {CODEX_NOTE}")
     if locations.warnings:
         lines.append("Warnings")
-        lines += [f"  {printable(w)}" for w in locations.warnings]
+        lines += [f"  {_abbreviated_text(printable(w), locations)}" for w in locations.warnings]
     lines.append(NOT_READ_TEXT)
     return "\n".join(lines) + "\n"
 

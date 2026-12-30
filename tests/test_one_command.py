@@ -101,7 +101,7 @@ def test_home_with_agents_prints_counts_and_three_commands_with_real_names(world
     code, out, _ = run(world, tty=True)
     assert code == 0
     # reviewer (both tools) is global; builder (both), deployer and planner are project-only
-    assert "6 agents in 5 folders: 2 global, 4 only in projects" in out
+    assert "6 agents (7 files) in 5 folders: 2 global, 4 only in projects" in out
     assert "1 agent has copies that differ" in out
     assert "All commands: agentcellar --help-all" in out
     found = commands_in(out)
@@ -112,12 +112,12 @@ def test_home_with_agents_prints_counts_and_three_commands_with_real_names(world
         assert parser.parse_args(words).command == words[0]
 
 
-def test_home_find_command_finds_the_agent_it_was_built_from(world, capsys):
+def test_home_find_command_finds_an_agent_of_the_cellar(world, capsys):
     fixture(world)
     _, out, _ = run(world)
-    show, find, _ui = commands_in(out)
+    _show, find, _ui = commands_in(out)
     code, found, _ = run(world, "find", *find[1:])
-    assert code == 0 and show[1] in found
+    assert code == 0 and "reviewer" in found
 
 
 def test_home_never_creates_or_writes_anything(world):

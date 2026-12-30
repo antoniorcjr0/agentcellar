@@ -1,5 +1,6 @@
 Summary
   1 root, 2 projects, 3 global agents
+  found: 5 agents (7 files)
   agents with identical copies: 1, with divergent copies: 1, only in a worktree: 0
 Roots
   <ROOT>/work

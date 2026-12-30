@@ -13,8 +13,8 @@ from test_ui_map import project, register, worktree
 
 STATIC = Path(ui_map.__file__).parent / "static"
 HEADLINE = (
-    "7 distinct agents: 3 global, 4 only in projects, across 2 projects "
-    "(global agents with a project copy: 1; 12 files counting worktree copies)"
+    "7 agents (12 files): 3 global, 4 only in projects, across 2 projects "
+    "(global agents with a project copy: 1)"
 )
 
 
